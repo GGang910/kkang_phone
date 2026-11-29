@@ -714,7 +714,7 @@
 #kkang_phone-root .plus-menu{
   position:absolute;bottom:54px;left:0;right:0;background:var(--white);
   border-top:1px solid var(--border);padding:12px 8px;z-index:5;
-  display:grid;grid-template-columns:repeat(4,1fr);gap:6px;
+  display:grid;grid-template-columns:repeat(5,1fr);gap:6px;
   animation:plusMenuIn 0.2s ease-out;
 }
 @keyframes plusMenuIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }#kkang_phone-root .plus-item{ display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;padding:8px 4px;border-radius:10px; }#kkang_phone-root .plus-item:active{ background:var(--bg); }#kkang_phone-root .plus-item-icon{ width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;color:white; }#kkang_phone-root .plus-item-label{ font-size:10px;color:var(--text-sec);font-weight:500; }
@@ -1771,8 +1771,8 @@
 #kkang_phone-root .locale-btn.on{border-color:var(--primary);color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,transparent);}
 
 /* ===== 설정 탭 (일반 / 세계관) ===== */
-#kkang_phone-root .settings-tabs{display:flex;gap:6px;padding:4px;margin:0 0 6px;background:var(--bg);border-radius:12px;}
-#kkang_phone-root .settings-tab{flex:1;height:38px;border:none;background:transparent;color:var(--text-sec);font-size:12.5px;white-space:nowrap;padding:0 4px;letter-spacing:-0.3px;font-weight:700;border-radius:9px;cursor:pointer;font-family:inherit;transition:all .14s;}
+#kkang_phone-root .settings-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;margin:0 0 6px;background:var(--bg);border-radius:12px;}
+#kkang_phone-root .settings-tab{min-width:0;overflow:hidden;text-overflow:ellipsis;height:38px;border:none;background:transparent;color:var(--text-sec);font-size:12.5px;white-space:nowrap;padding:0 4px;letter-spacing:-0.3px;font-weight:700;border-radius:9px;cursor:pointer;font-family:inherit;transition:all .14s;}
 #kkang_phone-root .settings-tab:hover{color:var(--text);}
 #kkang_phone-root .settings-tab.on{background:var(--card-bg);color:var(--primary);box-shadow:0 1px 3px rgba(0,0,0,.08);}
 
@@ -1918,3 +1918,516 @@
 #kkang_phone-root .kp-wi-bname em{ font-style:normal; font-weight:500; font-size:11.5px; color:var(--text-muted); margin-left:4px; }
 #kkang_phone-root .kp-wi-x{ border:none; background:none; padding:2px 6px; cursor:pointer; flex-shrink:0; }
 #kkang_phone-root .kp-wi-x i{ color:var(--text-muted) !important; }
+
+/* 통화 음성(TTS) 🔊 버튼 */
+#kkang_phone-root .kp-tts-btn{ width:26px; height:26px; border-radius:50%; background:rgba(0,0,0,0.08); border:none; color:var(--text-muted) !important; font-size:12px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+#kkang_phone-root .kp-tts-btn i{ color:inherit !important; }
+#kkang_phone-root .call-subtitle-wrap .kp-tts-btn{ position:absolute; top:10px; left:12px; width:28px; height:28px; font-size:13px; }
+
+/* 음성 메시지 카드 */
+#kkang_phone-root .msg-card.voice-card .msg-card-icon{ background:linear-gradient(135deg,#10B981,#06B6D4); }
+#kkang_phone-root .kp-vm{ display:flex; align-items:center; gap:8px; min-width:190px; }
+#kkang_phone-root .kp-vm-play{ width:34px; height:34px; border-radius:50%; border:none; background:linear-gradient(135deg,#10B981,#06B6D4); display:flex; align-items:center; justify-content:center; flex-shrink:0; cursor:pointer; font-size:13px; }
+#kkang_phone-root .kp-vm-play i{ color:#fff !important; }
+#kkang_phone-root .kp-vm-wave{ display:flex; align-items:center; gap:2px; height:22px; }
+#kkang_phone-root .kp-vm-wave i{ display:block; width:3px; border-radius:2px; background:var(--text-muted); opacity:.55; }
+#kkang_phone-root .kp-vm-wave.on i{ background:#10B981; opacity:1; animation:kpVmPulse .8s ease-in-out infinite alternate; }
+#kkang_phone-root .kp-vm-wave.on i:nth-child(odd){ animation-delay:.3s; }
+@keyframes kpVmPulse{ from{ transform:scaleY(.45); } to{ transform:scaleY(1.1); } }
+#kkang_phone-root .kp-vm-text{ font-size:12px; color:var(--text-sec); margin-top:6px; line-height:1.45; white-space:pre-wrap; }
+#kkang_phone-root .kp-vm-orig{ font-size:11px; opacity:.65; margin-top:2px; }
+
+/* 라이브 호스트 줄 🔊 · 온팬 보이스 */
+#kkang_phone-root .kp-live-tts{ display:inline-flex; gap:3px; margin-left:5px; vertical-align:middle; }
+#kkang_phone-root .kp-live-tts .kp-tts-btn{ width:20px; height:20px; font-size:10px; }
+#kkang_phone-root .iglive-chat .kp-live-tts .kp-tts-btn{ background:rgba(255,255,255,0.22); color:#fff !important; }
+#kkang_phone-root .of-voice{ padding:8px 12px 0; }
+#kkang_phone-root .of-voice .msg-card{ width:100%; box-sizing:border-box; }
+#kkang_phone-root .kp-hdr-dl{ background:none; border:none; }
+
+/* 라이브: 종료 버튼(LIVE 아래) · 호스트 외국어 원문 */
+#kkang_phone-root .kp-live-end{ position:absolute; z-index:4; display:inline-flex; align-items:center; gap:4px; border:none; border-radius:6px; background:#e0245e; color:#fff !important; font-size:10.5px; font-weight:800; padding:4px 8px; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,0.35); }
+#kkang_phone-root .kp-live-end i{ color:#fff !important; font-size:9px; }
+#kkang_phone-root .kp-live-end.restart{ background:#16a34a; }
+#kkang_phone-root .live-screen .kp-live-end{ top:34px; left:8px; }
+#kkang_phone-root .iglive-stage .kp-live-end{ top:52px; right:12px; }
+#kkang_phone-root .iglive .live-cam-reroll, #kkang_phone-root .iglive .live-cam-next{ top:88px; }
+#kkang_phone-root .kp-live-vo{ display:block; font-size:0.85em; opacity:0.6; margin-top:1px; }
+
+/* 온팬 라이브 — 인스타 라이브와 같은 레이아웃, 강조색만 온팬 파랑 */
+#kkang_phone-root .live-body.iglive-of{ --lc:#00aff0; }
+#kkang_phone-root .iglive-of .iglive-live, #kkang_phone-root .iglive-of .kp-live-end:not(.restart){ background:#00aff0; }
+#kkang_phone-root .comm-draw{display:flex;align-items:center;gap:10px;margin:6px 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--cac,#888) 10%,var(--bg));border:1px solid color-mix(in srgb,var(--cac,#888) 25%,var(--border));}
+#kkang_phone-root .comm-draw>i{font-size:20px;color:var(--cac,var(--text-sec));flex:none;}
+#kkang_phone-root .comm-draw-t{font-size:12.5px;color:var(--text);line-height:1.45;}
+#kkang_phone-root .comm-draw-s{font-size:10.5px;color:var(--text-muted);margin-top:2px;}
+#kkang_phone-root .comm-draw.big{flex-direction:column;align-items:flex-start;padding:18px 14px;min-height:120px;justify-content:center;}
+#kkang_phone-root .comm-draw.big>i{font-size:28px;}
+#kkang_phone-root .comm-draw-img{position:relative;margin:6px 0;border-radius:12px;overflow:hidden;background:var(--bg);}
+#kkang_phone-root .comm-draw-img img{display:block;width:100%;max-height:200px;object-fit:cover;cursor:zoom-in;}
+#kkang_phone-root .comm-draw-img.big img{max-height:none;object-fit:contain;}
+#kkang_phone-root .comm-draw-acts{position:absolute;top:8px;right:8px;display:flex;gap:6px;}
+#kkang_phone-root .comm-draw-acts button{width:32px;height:32px;border-radius:50%;border:none;background:rgba(0,0,0,.55);color:#fff;font-size:13px;cursor:pointer;}
+#kkang_phone-root .comm-draw-gen{margin-top:8px;padding:6px 12px;border-radius:999px;border:none;background:var(--cac,var(--accent));color:#fff;font-size:12px;cursor:pointer;}
+
+/* 배경화면·폰트 설정 */
+#kkang_phone-root .kp-wp-preview{width:96px;align-self:center;aspect-ratio:9/19;border-radius:16px;background-size:cover;background-position:center;border:3px solid var(--text);box-sizing:border-box;}
+#kkang_phone-root .kp-crop-dlg{display:flex;flex-direction:column;align-items:center;}
+#kkang_phone-root .kp-crop-dlg .modal-title{align-self:stretch;}
+#kkang_phone-root .kp-crop-frame{position:relative;overflow:hidden;border-radius:22px;border:4px solid #111;background:#000;touch-action:none;cursor:grab;flex-shrink:0;box-sizing:content-box;}
+#kkang_phone-root .kp-crop-frame:active{cursor:grabbing;}
+#kkang_phone-root .kp-crop-frame img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;user-select:none;-webkit-user-drag:none;pointer-events:none;}
+#kkang_phone-root .kp-crop-clock{position:absolute;left:0;right:0;top:16%;text-align:center;font-size:30px;font-weight:300;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.5);pointer-events:none;}
+#kkang_phone-root .kp-crop-hint{font-size:11px;color:var(--text-muted);margin:8px 0 4px;text-align:center;}
+#kkang_phone-root .kp-crop-zoom{display:flex;gap:6px;}
+#kkang_phone-root .kp-crop-zoom button{height:30px;min-width:40px;padding:0 10px;border-radius:15px;border:1px solid var(--border);background:var(--card-bg);color:var(--text);font-size:12px;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-crop-dlg .modal-btns{align-self:stretch;}
+#kkang_phone-root .kp-chip-row{display:flex;flex-wrap:wrap;gap:6px;}
+#kkang_phone-root .kp-chip{padding:7px 11px;border-radius:16px;border:1.5px solid var(--border);background:var(--bg);color:var(--text-sec);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-chip.on{border-color:var(--primary);color:var(--primary);background:var(--primary-bg);}
+#kkang_phone-root .home-screen.has-wp .home-time,#kkang_phone-root .home-screen.has-wp .home-date,#kkang_phone-root .home-screen.has-wp .home-pinned .app-label{color:#fff !important;text-shadow:0 1px 6px rgba(0,0,0,.5);}
+/* 투명 테마(kp-glass): 폰 몸체는 불투명, 안쪽 화면·카드·독만 반투명. 모달·메뉴는 불투명 */
+#kkang_phone-root.kp-glass{--kp-root-bg:var(--kp-solid-bg);}
+#kkang_phone-root.kp-glass .phone-frame{background:var(--kp-solid-bg);}
+#kkang_phone-root.kp-glass #screen{background:transparent;}
+#kkang_phone-root.kp-glass .modal-dialog,#kkang_phone-root.kp-glass .ctx-menu,#kkang_phone-root.kp-glass .plus-menu{background:var(--kp-solid-card);}
+/* 모달 제목 X 닫기 · 접는 목소리 설정 */
+#kkang_phone-root .kp-modal-title-x{position:relative;padding-right:34px;}
+#kkang_phone-root .kp-modal-x{position:absolute;top:50%;right:0;transform:translateY(-50%);width:30px;height:30px;border:none;border-radius:50%;background:var(--bg);color:var(--text-sec);font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+#kkang_phone-root .kp-voice-fold{margin-top:10px;border-top:1px solid var(--border);padding-top:8px;}
+#kkang_phone-root .kp-voice-fold>summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--text);padding:4px 0;list-style:none;}
+#kkang_phone-root .kp-voice-fold>summary::-webkit-details-marker{display:none;}
+#kkang_phone-root .kp-voice-fold>summary::after{content:'\f078';font-family:'Font Awesome 6 Free';font-weight:900;font-size:10px;margin-left:6px;color:var(--text-muted);}
+#kkang_phone-root .kp-voice-fold[open]>summary::after{content:'\f077';}
+#kkang_phone-root .kp-voice-fold>summary span{font-weight:400;color:var(--text-muted);font-size:11px;}
+#kkang_phone-root .kp-voice-fold>div:first-of-type{border-top:none;margin-top:2px;padding-top:4px;}
+/* 앱 상단 이입/독자 배지 */
+#kkang_phone-root .kp-mode-badge{display:inline-flex;align-items:center;white-space:nowrap;flex-shrink:0;margin-left:4px;padding:2px 8px;border-radius:10px;font-size:10.5px;font-weight:700;vertical-align:middle;background:rgba(127,127,127,.16);color:inherit;cursor:pointer;letter-spacing:0;}
+#kkang_phone-root .kp-mode-badge.kp-mb-only{cursor:default;gap:3px;}
+#kkang_phone-root .kp-mode-badge.kp-mb-only>span{white-space:nowrap;}
+/* 폼 공통(온팬 계정·라이브 새 방송) */
+#kkang_phone-root .kp-form .modal-title{margin-bottom:12px;}
+#kkang_phone-root .kp-form-label{font-size:12.5px;font-weight:700;color:var(--text);margin:14px 0 6px;}
+#kkang_phone-root .kp-form-label span,#kkang_phone-root .live-setup-label span{font-weight:400;font-size:11px;color:var(--text-muted);margin-left:4px;}
+#kkang_phone-root .kp-form-hint{font-size:11px;color:var(--text-muted);margin:8px 0 5px;}
+#kkang_phone-root .kp-seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+#kkang_phone-root .kp-seg-btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:2px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text);cursor:pointer;font-family:inherit;text-align:left;}
+#kkang_phone-root .kp-seg-btn b{font-size:13px;}
+#kkang_phone-root .kp-seg-btn span{font-size:10.5px;color:var(--text-muted);}
+#kkang_phone-root .kp-seg-btn.on{border-color:#00aff0;background:rgba(0,175,240,.08);}
+#kkang_phone-root .kp-pick-row{display:flex;gap:6px;}
+#kkang_phone-root .kp-pick{flex:1;height:36px;border:1.5px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text-sec);font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-pick.on{border-color:#00aff0;color:#00aff0;background:rgba(0,175,240,.08);}
+#kkang_phone-root .of-chip.on{border-color:#00aff0;color:#00aff0;}
+#kkang_phone-root .kp-form-submit{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:46px;margin-top:16px;border:none;border-radius:12px;background:var(--primary);color:#fff;font-size:14.5px;font-weight:800;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-form-submit.of-submit{background:#00aff0;}
+#kkang_phone-root .kp-form-submit.live-submit{background:#e53935;margin-top:4px;}
+#kkang_phone-root .kp-card{background:var(--card-bg);border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px;}
+#kkang_phone-root .live-setup .live-setup-label{margin:14px 0 7px;font-size:12.5px;}
+#kkang_phone-root .live-setup .kp-card>.live-setup-label:first-child{margin-top:0;}
+#kkang_phone-root .live-setup .live-plats{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+#kkang_phone-root .live-setup .live-plat-btn{padding:9px 10px;font-size:12.5px;border-width:1.5px;}
+#kkang_phone-root .live-setup .live-plat-btn i{font-size:15px;}
+#kkang_phone-root .live-setup .live-concepts{gap:6px;}
+#kkang_phone-root .live-setup .live-concept-btn{padding:6px 12px;font-size:12.5px;border-width:1.5px;}
+#kkang_phone-root .kp-check-row{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:var(--text);cursor:pointer;}
+#kkang_phone-root .kp-check-row input{width:16px;height:16px;accent-color:var(--primary);flex-shrink:0;}
+#kkang_phone-root .kp-check-row em{font-style:normal;color:var(--text-muted);font-size:11px;margin-left:4px;}
+/* 대화방: 내 프사 숨김 · 시간 · 날짜 구분선 */
+#kkang_phone-root .msg-row.user .chat-avatar{display:none;}
+#kkang_phone-root .msg-row{align-items:flex-end;}
+#kkang_phone-root .msg-time{flex-shrink:0;align-self:flex-end;font-size:10px;color:var(--text-muted);white-space:nowrap;margin-bottom:2px;}
+#kkang_phone-root .msg-row.npc:has(+ .msg-row.npc.grouped) .msg-time,#kkang_phone-root .msg-row.user:has(+ .msg-row.user.grouped) .msg-time{display:none;}
+#kkang_phone-root .chat-date-sep{align-self:center;margin:10px 0 4px;}
+#kkang_phone-root .chat-date-sep span{display:inline-block;padding:4px 12px;border-radius:12px;background:rgba(127,127,127,.14);color:var(--text-sec);font-size:11px;}
+#kkang_phone-root .chat-input .btn-icon,#kkang_phone-root .chat-input .btn-emoji{color:var(--text-sec);font-size:19px;}
+/* 칩 탭(메시지·전화) */
+#kkang_phone-root .kp-pill-tabs{display:flex;gap:6px;padding:8px 14px;background:var(--white);border-bottom:1px solid var(--border);flex-shrink:0;}
+#kkang_phone-root .kp-pill{padding:6px 14px;border-radius:16px;border:none;background:rgba(127,127,127,.12);color:var(--text-sec);font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-pill.on{background:var(--text);color:var(--bg);}
+/* 통화 기록 */
+#kkang_phone-root .clog-dir{font-size:10px;}
+#kkang_phone-root .clog-dir.miss{color:var(--red);}
+/* 스토어 격자 */
+#kkang_phone-root .kp-store-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 6px;padding:18px 12px;}
+#kkang_phone-root .kp-store-tile{display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;}
+#kkang_phone-root .kp-store-tile .store-ic{width:54px;height:54px;border-radius:15px;font-size:24px;}
+#kkang_phone-root .kp-st-name{font-size:11.5px;font-weight:600;color:var(--text);text-align:center;}
+#kkang_phone-root .kp-st-state{font-size:10px;font-weight:700;color:var(--primary);background:var(--primary-bg);padding:2px 9px;border-radius:9px;}
+#kkang_phone-root .kp-st-state.inst{color:var(--text-muted);background:transparent;}
+#kkang_phone-root .kp-ss-head{display:flex;gap:12px;align-items:flex-start;}
+#kkang_phone-root .kp-ss-head .store-ic{width:60px;height:60px;border-radius:16px;font-size:26px;flex-shrink:0;}
+#kkang_phone-root .kp-ss-dev{font-size:11px;color:var(--text-muted);margin-bottom:4px;}
+#kkang_phone-root .kp-ss-desc{font-size:12.5px;color:var(--text-sec);line-height:1.5;}
+#kkang_phone-root .kp-ss-row{display:flex;gap:8px;margin-top:8px;}
+#kkang_phone-root .kp-pick.kp-danger{color:var(--red);}
+/* 커뮤 카드 간격 */
+#kkang_phone-root .comm-card{padding:15px 16px;}
+#kkang_phone-root .comm-list{gap:0;}
+/* 설정 프로필 헤더 */
+#kkang_phone-root .profile-section{position:relative;padding:22px 16px 16px;}
+#kkang_phone-root .kp-prof-name{margin-top:9px;font-size:16px;font-weight:800;color:var(--text);}
+#kkang_phone-root .kp-prof-acts{display:flex;gap:12px;margin-top:4px;font-size:12px;}
+#kkang_phone-root .kp-prof-acts span{color:var(--primary);cursor:pointer;font-weight:600;}
+#kkang_phone-root .kp-prof-acts span.del{color:var(--text-muted);}
+#kkang_phone-root .kp-prof-chips{position:absolute;top:10px;right:10px;display:flex;flex-direction:column;align-items:flex-end;gap:5px;}
+#kkang_phone-root .kp-mini-tog{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text-muted);font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-mini-tog.on{border-color:var(--primary);color:var(--primary);background:var(--primary-bg);}
+/* 설정 설명 한 줄 가독성 */
+#kkang_phone-root .settings-desc{line-height:1.45;}
+#kkang_phone-root .kp-prof-av{position:relative;}
+#kkang_phone-root .kp-prof-del{position:absolute;top:-2px;right:-4px;width:22px;height:22px;border-radius:50%;border:2px solid var(--white);background:var(--text-muted);color:#fff;font-size:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;}
+#kkang_phone-root .kp-mode-badge i{font-size:9px;margin-left:2px;opacity:.7;}
+/* 입력 번역 버튼 */
+#kkang_phone-root .kp-trin-btn{flex-shrink:0;color:var(--primary) !important;font-size:17px;position:relative;}
+#kkang_phone-root .kp-trin-btn.busy{pointer-events:none;opacity:.5;animation:kpTrinPulse 1s ease-in-out infinite;}
+@keyframes kpTrinPulse{50%{opacity:.2}}
+/* 이모티콘 관리 */
+#kkang_phone-root .kp-stk-ai{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(127,127,127,.08);margin-bottom:6px;}
+#kkang_phone-root .kp-stk-ai>div:first-child{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
+#kkang_phone-root .kp-stk-ai b{font-size:13px;color:var(--text);}
+#kkang_phone-root .kp-stk-ai span{font-size:11px;color:var(--text-muted);}
+#kkang_phone-root .kp-stk-set{border-bottom:1px solid var(--border);padding:8px 0;}
+#kkang_phone-root .kp-stk-set.off .kp-stk-name{opacity:.45;}
+#kkang_phone-root .kp-stk-head{display:flex;align-items:center;gap:8px;}
+#kkang_phone-root .kp-stk-name{flex:1;min-width:0;display:flex;align-items:center;gap:9px;cursor:pointer;}
+#kkang_phone-root .kp-stk-name img{width:36px;height:36px;border-radius:9px;object-fit:cover;flex-shrink:0;}
+#kkang_phone-root .kp-stk-name>div{flex:1;min-width:0;display:flex;flex-direction:column;}
+#kkang_phone-root .kp-stk-name b{font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#kkang_phone-root .kp-stk-name span{font-size:11px;color:var(--text-muted);}
+#kkang_phone-root .kp-stk-name>i{font-size:11px;color:var(--text-muted);}
+#kkang_phone-root .kp-stk-del{border:none;background:none;color:var(--red);font-size:13px;cursor:pointer;padding:6px;}
+#kkang_phone-root .kp-stk-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px;}
+#kkang_phone-root .kp-stk-cell{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px;border-radius:10px;cursor:pointer;background:rgba(127,127,127,.06);}
+#kkang_phone-root .kp-stk-cell img{width:100%;aspect-ratio:1;object-fit:contain;}
+#kkang_phone-root .kp-stk-cell span{font-size:9.5px;color:var(--text-sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
+#kkang_phone-root .kp-stk-cell.off img,#kkang_phone-root .kp-stk-cell.off span{opacity:.25;filter:grayscale(1);}
+#kkang_phone-root .kp-stk-cell.off::after{content:'숨김';position:absolute;top:4px;right:4px;font-size:9px;font-weight:700;padding:1px 5px;border-radius:6px;background:var(--text-muted);color:#fff;}
+#kkang_phone-root .kp-stk-hint{font-size:10.5px;color:var(--text-muted);margin-top:6px;}
+/* 전화 앱: 연락처·통화 기록 */
+#kkang_phone-root .kp-ct-search{display:flex;align-items:center;gap:8px;height:38px;margin:10px 14px 4px;padding:0 13px;border-radius:13px;background:rgba(127,127,127,.12);color:var(--text-muted);font-size:13px;}
+#kkang_phone-root .kp-ct-search input{flex:1;min-width:0;border:none !important;outline:none;background:transparent !important;color:var(--text) !important;font-size:13.5px;font-family:inherit;height:100%;padding:0;box-shadow:none !important;}
+#kkang_phone-root .kp-ct-me{display:flex;align-items:center;gap:12px;margin:8px 12px 2px;padding:12px 14px;border-radius:18px;background:var(--card-bg);cursor:pointer;}
+#kkang_phone-root .kp-ct-me>i{color:var(--text-muted);font-size:12px;}
+#kkang_phone-root .kp-ct-head{padding:14px 24px 6px;font-size:12px;font-weight:700;color:var(--text-muted);}
+#kkang_phone-root .kp-fav-row{display:flex;gap:12px;overflow-x:auto;padding:2px 16px 4px;scrollbar-width:none;}
+#kkang_phone-root .kp-fav-row::-webkit-scrollbar{display:none;}
+#kkang_phone-root .kp-fav{display:flex;flex-direction:column;align-items:center;gap:5px;width:58px;flex-shrink:0;cursor:pointer;}
+#kkang_phone-root .kp-fav span{font-size:11px;color:var(--text);max-width:58px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#kkang_phone-root .kp-ct-list{position:relative;padding-bottom:18px;}
+#kkang_phone-root .kp-ct-card{margin:0 12px;border-radius:18px;background:var(--card-bg);overflow:hidden;}
+#kkang_phone-root .kp-ct+.kp-ct .kp-ct-main{border-top:1px solid var(--border);}
+#kkang_phone-root .kp-ct-main{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;}
+#kkang_phone-root .kp-ct-main:active{background:rgba(127,127,127,.08);}
+#kkang_phone-root .kp-ct-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;}
+#kkang_phone-root .kp-ct-txt b{font-size:14.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#kkang_phone-root .kp-ct-txt b.miss{color:var(--red);}
+#kkang_phone-root .kp-ct-txt b em{font-style:normal;font-weight:400;color:var(--text-muted);}
+#kkang_phone-root .kp-ct-txt span{font-size:11.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#kkang_phone-root .kp-ct-favmark{color:#F5B301;font-size:11px;}
+#kkang_phone-root .kp-ct-acts{display:none;grid-template-columns:repeat(4,1fr);padding:0 8px 10px;}
+#kkang_phone-root .kp-ct.open{background:rgba(127,127,127,.06);}
+#kkang_phone-root .kp-ct.open .kp-ct-acts{display:grid;}
+#kkang_phone-root .kp-ct-acts button{border:none;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0;color:var(--primary);font-size:16px;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-ct-acts button span{font-size:10.5px;color:var(--text-sec);}
+#kkang_phone-root .kp-ct-acts button.call{color:var(--green);}
+#kkang_phone-root .kp-ct-acts button.del{color:var(--red);}
+#kkang_phone-root .kp-ct-index{position:sticky;top:90px;height:0;z-index:3;}
+#kkang_phone-root .kp-ct-index~.kp-ct-sec .kp-ct-card{margin-right:24px;}
+#kkang_phone-root .kp-ct-index>div{position:absolute;right:1px;top:0;display:flex;flex-direction:column;align-items:center;padding:4px 2px;border-radius:10px;background:rgba(127,127,127,.10);}
+#kkang_phone-root .kp-ct-index span{font-size:9.5px;font-weight:700;line-height:1.35;color:var(--primary);cursor:pointer;padding:0 3px;}
+#kkang_phone-root .kp-ct-none{text-align:center;padding:30px 0;font-size:13px;color:var(--text-muted);}
+#kkang_phone-root .kp-cl-when{font-size:11px;color:var(--text-muted);white-space:nowrap;}
+#kkang_phone-root .kp-clog-filter{display:flex;gap:6px;padding:10px 16px 0;}
+#kkang_phone-root .kp-clog-filter button{height:28px;padding:0 13px;border-radius:14px;border:1px solid var(--border);background:transparent;color:var(--text-sec);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-clog-filter button.on{background:var(--primary);border-color:var(--primary);color:#fff;}
+#kkang_phone-root .clog-dir.out{color:var(--blue);}
+#kkang_phone-root .clog-dir.in{color:var(--green);}
+/* 오토픽 연동 상태 */
+#kkang_phone-root .kp-ap-warn{font-size:11px;color:var(--red);}
+/* 월드인포 인물 가져오기 */
+#kkang_phone-root .kp-mc-hint{font-size:11px;padding:6px 9px;border-radius:9px;background:rgba(127,127,127,.1);color:var(--text-sec);margin-bottom:6px;}
+/* API 연결 카드 */
+#kkang_phone-root .kp-conn-card{display:flex;flex-direction:column;gap:7px;padding:10px 11px;border-radius:12px;background:rgba(127,127,127,.08);border:1px solid var(--border);}
+#kkang_phone-root .kp-conn-btns{display:flex;gap:6px;flex-wrap:wrap;}
+#kkang_phone-root .kp-conn-btns button{flex:1;min-width:110px;height:32px;border-radius:9px;border:1px solid var(--border);background:var(--card-bg);color:var(--text);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:5px;}
+#kkang_phone-root .kp-conn-btns button i{color:var(--primary);}
+#kkang_phone-root .kp-conn-st{font-size:12px;line-height:1.45;}
+#kkang_phone-root .kp-conn-st:empty{display:none;}
+#kkang_phone-root .kp-conn-st[data-state=ok]{color:var(--green);}
+#kkang_phone-root .kp-conn-st[data-state=error]{color:var(--red);}
+#kkang_phone-root .kp-conn-st[data-state=busy]{color:var(--text-muted);}
+#kkang_phone-root .kp-key-raw summary{font-size:11.5px;color:var(--text-muted);cursor:pointer;}
+/* 공장 초기화 안내 */
+#kkang_phone-root .kp-reset-scope{padding:9px 11px;border-radius:10px;background:rgba(127,127,127,.1);font-size:12.5px;color:var(--text);margin-bottom:8px;}
+#kkang_phone-root .kp-reset-scope.warn{background:rgba(192,57,43,.14);color:var(--red);}
+#kkang_phone-root .kp-reset-list{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--text-sec);margin-top:6px;}
+#kkang_phone-root .kp-reset-list b{font-size:12.5px;color:var(--text);margin-bottom:1px;}
+#kkang_phone-root .kp-reset-list span::before{content:'· ';}
+/* 연락처 추가 창 옵션 */
+/* 홈 시계 위치 */
+#kkang_phone-root .home-top.kp-clock-top{justify-content:flex-start;padding-top:44px;}
+#kkang_phone-root .home-top.kp-clock-left{justify-content:flex-start;align-items:flex-start;padding:40px 26px 0;}
+#kkang_phone-root .home-top.kp-clock-bottom{justify-content:flex-end;padding-bottom:18px;}
+#kkang_phone-root .home-top.kp-clock-off .home-time,#kkang_phone-root .home-top.kp-clock-off .home-date{display:none;}
+/* 연락처 추가 · 봇 카드 캐릭터 추가 창 */
+#kkang_phone-root .kp-addc-img{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:12.5px;color:var(--text);cursor:pointer;}
+#kkang_phone-root .kp-addc-img img,#kkang_phone-root .kp-addc-img>i{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;background:var(--border);display:flex;align-items:center;justify-content:center;color:var(--text-muted);}
+#kkang_phone-root .kp-addc-img input{accent-color:var(--primary);margin:0;}
+#kkang_phone-root .kp-addc-row{display:flex;align-items:center;gap:5px;margin-top:12px;}
+#kkang_phone-root .kp-addc-lbl{font-size:12px;font-weight:600;color:var(--text-sec);margin-right:auto;}
+#kkang_phone-root .kp-pill{height:28px;padding:0 10px;border-radius:14px;border:1px solid var(--border);background:transparent;color:var(--text-sec);font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap;}
+#kkang_phone-root .kp-pill.on{border-color:var(--primary);background:var(--primary);color:#fff;}
+#kkang_phone-root .kp-pill:disabled{opacity:.35;cursor:default;}
+#kkang_phone-root .kp-addc-hint{min-height:15px;margin-top:6px;font-size:11px;color:var(--text-muted);text-align:right;}
+#kkang_phone-root .kp-addc-more{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:6px;}
+#kkang_phone-root .kp-addc-more>span{font-size:11px;font-weight:600;color:var(--text-muted);}
+#kkang_phone-root .kp-addc-more button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:transparent;color:var(--text);cursor:pointer;font-family:inherit;text-align:left;}
+#kkang_phone-root .kp-addc-more button i{width:18px;color:var(--primary) !important;}
+#kkang_phone-root .kp-addc-more button b{font-size:13px;font-weight:600;}
+#kkang_phone-root .kp-addc-more button em{margin-left:auto;font-style:normal;font-size:11px;color:var(--text-muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#kkang_phone-root .kp-addc-more button:active{background:var(--bg);}
+/* 오토픽 연동 상태 */
+#kkang_phone-root .kp-ap-ok{font-size:11.5px;color:var(--text-sec);}
+#kkang_phone-root .kp-ap-warn{font-size:11px;color:var(--red);}
+#kkang_phone-root .kp-ap-btn{flex:none;height:28px;padding:0 11px;border-radius:14px;border:1px solid var(--border);background:transparent;color:var(--primary);font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-ap-btn i{color:var(--primary) !important;margin-right:3px;}
+/* 월드인포 인물 가져오기 창 */
+#kkang_phone-root .kp-wim{max-width:360px;max-height:82vh;display:flex;flex-direction:column;padding:18px 14px 14px;}
+#kkang_phone-root .kp-wim-stat{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;}
+#kkang_phone-root .kp-wim-stat span{padding:4px 10px;border-radius:12px;font-size:11px;font-weight:600;background:rgba(127,127,127,.12);color:var(--text-muted);}
+#kkang_phone-root .kp-wim-stat span.on{background:rgba(52,199,89,.14);color:#1f9d4c;}
+#kkang_phone-root .kp-wim-bar{display:flex;align-items:center;justify-content:space-between;padding:0 2px 6px;font-size:11.5px;color:var(--text-sec);}
+#kkang_phone-root .kp-wim-bar button{border:none;background:none;color:var(--primary);font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit;padding:2px 0;}
+#kkang_phone-root .kp-wim-list{flex:1;min-height:0;overflow-y:auto;border:1px solid var(--border);border-radius:14px;-webkit-overflow-scrolling:touch;}
+#kkang_phone-root .kp-wim-row{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;}
+#kkang_phone-root .kp-wim-row + .kp-wim-row{border-top:1px solid var(--border);}
+#kkang_phone-root .kp-wim-row.have{opacity:.45;cursor:default;}
+#kkang_phone-root .kp-wim-chk{position:absolute;opacity:0;pointer-events:none;width:0;height:0;}
+#kkang_phone-root .kp-wim-ck{flex:none;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;}
+#kkang_phone-root .kp-wim-ck i{font-size:10px;color:#fff !important;opacity:0;}
+#kkang_phone-root .kp-wim-chk:checked + .kp-wim-ck{background:var(--primary);border-color:var(--primary);}
+#kkang_phone-root .kp-wim-chk:checked + .kp-wim-ck i{opacity:1;}
+#kkang_phone-root .kp-wim-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;}
+#kkang_phone-root input.kp-wim-name{width:100%;box-sizing:border-box;height:24px;padding:0;margin:0;border:none;border-bottom:1px dashed transparent;border-radius:0;background:transparent;color:var(--text);font-size:14px;font-weight:600;font-family:inherit;outline:none;}
+#kkang_phone-root input.kp-wim-name:focus{border-bottom-color:var(--primary);}
+#kkang_phone-root .kp-wim-src{font-size:10.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#kkang_phone-root .kp-wim-tags{flex:none;display:flex;gap:4px;max-width:45%;}
+#kkang_phone-root .kp-wim-tags em{font-style:normal;font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:9px;background:rgba(127,127,127,.12);color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#kkang_phone-root .kp-wim-tags em.ap{background:rgba(52,199,89,.14);color:#1f9d4c;}
+#kkang_phone-root .kp-wim-tags em.mc{background:rgba(0,122,255,.12);color:#1a73e8;}
+#kkang_phone-root .kp-wim-look{display:flex;align-items:center;gap:7px;margin:10px 2px 0;font-size:12px;color:var(--text);cursor:pointer;}
+#kkang_phone-root .kp-wim-look input{accent-color:var(--primary);margin:0;}
+#kkang_phone-root .kp-wim-look span{margin-left:auto;white-space:nowrap;font-size:10.5px;color:var(--text-muted);}
+#kkang_phone-root .kp-wim-go{margin-top:12px;height:44px;border:none;border-radius:12px;background:var(--primary);color:#fff;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-wim-go:disabled{opacity:.4;cursor:default;}
+#kkang_phone-root .kp-deco-bot{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--text-sec);}
+#kkang_phone-root .kp-deco-bot span{flex:1;}
+#kkang_phone-root .kp-deco-bot button{flex:none;height:28px;padding:0 11px;border-radius:14px;border:1px solid var(--border);background:transparent;color:var(--primary);font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-ap-use{display:flex;flex-wrap:wrap;gap:5px;}
+#kkang_phone-root .settings-item.kp-link{flex-direction:column;align-items:stretch;gap:8px;}
+#kkang_phone-root .kp-link-top{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+#kkang_phone-root .kp-link-box{display:flex;flex-direction:column;gap:7px;padding:9px 10px;border-radius:10px;background:rgba(127,127,127,.08);}
+#kkang_phone-root .kp-link-list{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--text-sec);}
+#kkang_phone-root .kp-link-list span{flex:1;min-width:0;}
+/* ===== 💌 팬톡 ===== */
+#kkang_phone-root .app-icon-wrap.fantalk{background:linear-gradient(135deg,#ff7eb3,#a66cff);color:#fff;}
+#kkang_phone-root .ft-body{display:flex;flex-direction:column;}
+#kkang_phone-root .ft-top{display:flex;align-items:center;gap:10px;padding:12px 14px 8px;}
+#kkang_phone-root .ft-top-t{flex:1;min-width:0;display:flex;flex-direction:column;}
+#kkang_phone-root .ft-top-t b{font-size:15px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#kkang_phone-root .ft-top-t span{font-size:11px;color:var(--text-muted);}
+#kkang_phone-root .ft-mode{flex:none;font-size:10.5px;font-weight:700;padding:4px 9px;border-radius:11px;background:rgba(166,108,255,.12);color:#8b55e8;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#kkang_phone-root .ft-tabs{display:flex;gap:4px;margin:0 12px 6px;padding:4px;border-radius:12px;background:var(--bg);}
+#kkang_phone-root .ft-tabs button{flex:1;height:34px;border:none;border-radius:9px;background:transparent;color:var(--text-sec);font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .ft-tabs button.on{background:var(--card-bg);color:#8b55e8;box-shadow:0 1px 3px rgba(0,0,0,.08);}
+#kkang_phone-root .ft-talk{display:flex;flex-direction:column;gap:10px;padding:6px 12px 14px;}
+#kkang_phone-root .ft-msg{display:flex;gap:8px;align-items:flex-start;}
+#kkang_phone-root .ft-msg.me{justify-content:flex-end;}
+#kkang_phone-root .ft-bub-w{display:flex;flex-direction:column;gap:3px;max-width:78%;min-width:0;}
+#kkang_phone-root .ft-msg.me .ft-bub-w{align-items:flex-end;}
+#kkang_phone-root .ft-name{font-size:11px;font-weight:700;color:var(--text-sec);}
+#kkang_phone-root .ft-bub{padding:9px 12px;border-radius:16px;font-size:13.5px;line-height:1.45;white-space:pre-wrap;word-break:break-word;}
+#kkang_phone-root .ft-msg.art .ft-bub{background:var(--card-bg);color:var(--text);border:1px solid var(--border);border-top-left-radius:5px;}
+#kkang_phone-root .ft-msg.me .ft-bub{background:linear-gradient(135deg,#ff7eb3,#a66cff);color:#fff;border-top-right-radius:5px;}
+#kkang_phone-root .ft-quote{margin:-2px 0 6px;padding:5px 8px;border-left:3px solid #a66cff;border-radius:6px;background:rgba(127,127,127,.12);font-size:11.5px;opacity:.9;}
+#kkang_phone-root .ft-quote.me{border-left-color:#ff7eb3;background:rgba(255,126,179,.16);}
+#kkang_phone-root .ft-time{font-size:10px;color:var(--text-muted);}
+#kkang_phone-root .ft-st{font-size:10.5px;color:var(--text-muted);}
+#kkang_phone-root .ft-st.got{color:#8b55e8;font-weight:700;}
+#kkang_phone-root .ft-fans{display:flex;flex-direction:column;gap:4px;width:100%;margin-top:2px;}
+#kkang_phone-root .ft-fans-t{align-self:flex-end;border:none;background:none;padding:2px 0;font-size:11.5px;font-weight:700;color:#8b55e8;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .ft-fan{display:flex;align-items:flex-start;gap:8px;padding:7px 10px;border-radius:12px;background:var(--card-bg);border:1px solid var(--border);cursor:pointer;text-align:left;}
+#kkang_phone-root .ft-fan b{font-size:11px;color:var(--text-sec);}
+#kkang_phone-root .ft-fan span{font-size:12.5px;color:var(--text);word-break:break-word;}
+#kkang_phone-root .ft-fans-h{font-size:10.5px;color:var(--text-muted);text-align:right;}
+#kkang_phone-root .ft-input{flex:none;border-top:1px solid var(--border);background:var(--card-bg);padding:8px 10px;}
+#kkang_phone-root .ft-qbar{display:flex;align-items:center;gap:6px;margin-bottom:6px;padding:5px 8px;border-radius:8px;background:rgba(166,108,255,.1);font-size:11.5px;color:var(--text-sec);}
+#kkang_phone-root .ft-qbar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#kkang_phone-root .ft-qbar button{border:none;background:none;color:var(--text-muted);cursor:pointer;}
+#kkang_phone-root .ft-input-row{display:flex;gap:8px;align-items:center;}
+#kkang_phone-root .ft-input-row input{flex:1;min-width:0;height:38px;padding:0 14px;border-radius:19px;border:1px solid var(--field-border);background:var(--field-bg);color:var(--field-text);font-size:13.5px;font-family:inherit;outline:none;}
+#kkang_phone-root .ft-input-row button{flex:none;width:38px;height:38px;border:none;border-radius:50%;background:linear-gradient(135deg,#ff7eb3,#a66cff);color:#fff;cursor:pointer;}
+#kkang_phone-root .ft-input-row button i{color:#fff !important;}
+#kkang_phone-root .ft-input-row button:disabled{opacity:.45;}
+#kkang_phone-root .ft-feed{display:flex;flex-direction:column;gap:10px;padding:6px 12px 16px;}
+#kkang_phone-root .ft-post{padding:12px;border-radius:16px;background:var(--card-bg);border:1px solid var(--border);}
+#kkang_phone-root .ft-post.art{border-color:rgba(166,108,255,.55);background:linear-gradient(180deg,rgba(166,108,255,.08),transparent 60%),var(--card-bg);}
+#kkang_phone-root .ft-post-h{display:flex;align-items:center;gap:8px;}
+#kkang_phone-root .ft-post-who{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px;}
+#kkang_phone-root .ft-post-who b{font-size:13px;color:var(--text);}
+#kkang_phone-root .ft-post-who em{width:100%;font-style:normal;font-size:10.5px;color:var(--text-muted);}
+#kkang_phone-root .ft-badge{font-size:9px;font-weight:800;letter-spacing:.3px;padding:1px 6px;border-radius:6px;background:linear-gradient(135deg,#ff7eb3,#a66cff);color:#fff;}
+#kkang_phone-root .ft-me-tag{font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:6px;background:rgba(127,127,127,.15);color:var(--text-sec);}
+#kkang_phone-root .ft-del{border:none;background:none;color:var(--text-muted);cursor:pointer;padding:4px;}
+#kkang_phone-root .ft-post-t{margin:8px 0;font-size:13.5px;line-height:1.5;color:var(--text);white-space:pre-wrap;word-break:break-word;}
+#kkang_phone-root .ft-post-f{display:flex;align-items:center;gap:14px;}
+#kkang_phone-root .ft-post-f button{border:none;background:none;padding:2px 0;font-size:12px;color:var(--text-sec);cursor:pointer;font-family:inherit;}
+#kkang_phone-root .ft-post-f .fa-heart.fas{color:#ff4f8b !important;}
+#kkang_phone-root .ft-wait{font-size:11px;color:var(--text-muted);}
+#kkang_phone-root .ft-cms{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border);}
+#kkang_phone-root .ft-cm{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;}
+#kkang_phone-root .ft-cm b{font-size:11px;color:var(--text-sec);}
+#kkang_phone-root .ft-cm span{color:var(--text);word-break:break-word;}
+#kkang_phone-root .ft-cm.art{padding:6px 8px;border-radius:10px;background:rgba(166,108,255,.1);}
+#kkang_phone-root .ft-av{border-radius:50%!important;object-fit:cover;aspect-ratio:1/1;flex-shrink:0;overflow:hidden;}
+#kkang_phone-root .ft-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;}
+#kkang_phone-root .ft-av-w{flex:none;display:flex;}
+#kkang_phone-root .ft-av-w img,#kkang_phone-root .ft-av-w .avatar{border-radius:50%!important;object-fit:cover;flex:none!important;}
+#kkang_phone-root .ft-list{display:flex;flex-direction:column;padding:6px 0;}
+#kkang_phone-root .ft-row{display:flex;align-items:center;gap:12px;padding:10px 14px;cursor:pointer;}
+#kkang_phone-root .ft-row:active{background:rgba(127,127,127,.08);}
+#kkang_phone-root .ft-row-i{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
+#kkang_phone-root .ft-row-i b{font-size:14.5px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#kkang_phone-root .ft-row-i b span{font-size:11px;font-weight:600;color:#8b55e8;}
+#kkang_phone-root .ft-row-i em{font-style:normal;font-size:10.5px;font-weight:700;color:var(--text-sec);}
+#kkang_phone-root .ft-row-i em.a{color:#d6457e;}
+#kkang_phone-root .ft-row-i>span{font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#kkang_phone-root .ft-row-x{flex:none;border:none;background:none;color:var(--text-muted);padding:6px;cursor:pointer;}
+#kkang_phone-root .ft-type .kp-seg-btn.on{border-color:#a66cff;background:rgba(166,108,255,.08);}
+#kkang_phone-root .ft-submit{background:linear-gradient(135deg,#ff7eb3,#a66cff)!important;}
+#kkang_phone-root .ft-photo{max-width:220px;border-radius:14px;overflow:hidden;border:1px solid var(--border);}
+#kkang_phone-root .ft-post .ft-photo{max-width:100%;margin-bottom:8px;}
+#kkang_phone-root .ft-photo img{display:block;width:100%;height:auto;cursor:zoom-in;}
+#kkang_phone-root .ft-photo-card{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;max-width:240px;padding:10px 12px;border-radius:14px;background:var(--card-bg);border:1px dashed rgba(166,108,255,.6);font-size:12.5px;color:var(--text);}
+#kkang_phone-root .ft-post .ft-photo-card{max-width:100%;margin-bottom:8px;}
+#kkang_phone-root .ft-photo-card>i{color:#a66cff !important;}
+#kkang_phone-root .ft-photo-card span{flex:1;min-width:0;}
+#kkang_phone-root .ft-photo-card button{flex:none;height:28px;padding:0 10px;border:none;border-radius:14px;background:linear-gradient(135deg,#ff7eb3,#a66cff);color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .ft-photo-card em{font-style:normal;font-size:11px;color:var(--text-muted);}
+#kkang_phone-root .ft-voice{display:flex;align-items:center;gap:10px;max-width:240px;padding:9px 12px;border-radius:16px;background:var(--card-bg);border:1px solid var(--border);}
+#kkang_phone-root .ft-voice-play,#kkang_phone-root .ft-voice-ic{flex:none;width:34px;height:34px;border:none;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#ff7eb3,#a66cff);color:#fff;cursor:pointer;}
+#kkang_phone-root .ft-voice-ic{background:rgba(127,127,127,.18);cursor:default;}
+#kkang_phone-root .ft-voice-play i{color:#fff !important;}
+#kkang_phone-root .ft-voice b{font-size:11px;color:#8b55e8;}
+#kkang_phone-root .ft-voice span{font-size:12.5px;color:var(--text);word-break:break-word;}
+/* 제목 + 모드 배지: 제목만 줄어들고(…) 배지는 항상 다 보임 */
+#kkang_phone-root .s-header h2.kp-h2b{display:flex;align-items:center;gap:5px;min-width:0;}
+#kkang_phone-root .kp-h2-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#kkang_phone-root .kp-h2b .kp-mode-badge{flex-shrink:0;margin-left:0;}
+/* 문자 사진 카드 생성 버튼 */
+#kkang_phone-root .kp-photo-gen{margin-top:6px;height:28px;padding:0 11px;border:none;border-radius:14px;background:var(--primary);color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-photo-gen.busy{display:inline-flex;align-items:center;gap:5px;background:rgba(127,127,127,.18);color:var(--text-sec);cursor:default;}
+/* 보이스 모아보기 */
+#kkang_phone-root .kp-vl{max-width:380px;max-height:82vh;display:flex;flex-direction:column;padding:18px 12px 12px;}
+#kkang_phone-root .kp-vl-chips{display:flex;gap:5px;overflow-x:auto;padding-bottom:8px;flex:none;}
+#kkang_phone-root .kp-vl-chips .kp-pill{flex:none;}
+#kkang_phone-root .kp-vl-list{flex:1;min-height:0;overflow-y:auto;border:1px solid var(--border);border-radius:14px;}
+#kkang_phone-root .kp-vl-row{display:flex;align-items:center;gap:8px;padding:9px 10px;}
+#kkang_phone-root .kp-vl-row + .kp-vl-row{border-top:1px solid var(--border);}
+#kkang_phone-root .kp-vl-play{flex:none;width:32px;height:32px;border:none;border-radius:50%;background:var(--primary);color:#fff;cursor:pointer;}
+#kkang_phone-root .kp-vl-play i{color:#fff !important;font-size:11px;}
+#kkang_phone-root .kp-vl-i{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;}
+#kkang_phone-root .kp-vl-i b{font-size:12.5px;color:var(--text);}
+#kkang_phone-root .kp-vl-i em{font-style:normal;font-size:10.5px;color:var(--text-muted);}
+#kkang_phone-root .kp-vl-i span{font-size:12px;color:var(--text-sec);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#kkang_phone-root .kp-vl-btn{flex:none;width:30px;height:30px;border:none;background:none;color:var(--text-sec);cursor:pointer;}
+#kkang_phone-root .kp-vl-btn.del{color:var(--red);}
+#kkang_phone-root .kp-vl-btn.del i{color:var(--red) !important;}
+#kkang_phone-root .kp-vl-empty{padding:30px 10px;text-align:center;font-size:12.5px;color:var(--text-muted);}
+#kkang_phone-root .kp-vl-foot{flex:none;padding-top:8px;text-align:right;}
+#kkang_phone-root .kp-vl-foot button{border:none;background:none;color:var(--red);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;}
+
+
+/* 피드 사진 카드(인스타·온팬, 사진 생성 전) */
+#kkang_phone-root .kp-feed-photo{display:flex;align-items:center;justify-content:center;aspect-ratio:1/1;background:var(--card-bg);border-top:1px solid var(--border);border-bottom:1px solid var(--border);}
+#kkang_phone-root .kp-feed-photo-in{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:82%;text-align:center;}
+#kkang_phone-root .kp-feed-photo-in>i{font-size:26px;color:var(--text-muted) !important;}
+#kkang_phone-root .kp-feed-photo-t{font-size:13px;line-height:1.45;color:var(--text);word-break:break-word;}
+
+/* #[창] 공용 창 규격 — 확인 창(kp-cf) · 골라서 지우는 창(kp-pk) · 버튼 줄(kp-dlg-btns) */
+#kkang_phone-root .kp-dlg-btns,#kkang_phone-root .modal-dialog>.modal-btns{display:flex;gap:8px;margin-top:16px;}
+#kkang_phone-root .kp-dlg-btns .modal-btn,#kkang_phone-root .modal-dialog>.modal-btns .modal-btn{flex:1;height:42px;padding:0 10px;}
+#kkang_phone-root .kp-dlg-btns .modal-btn[disabled]{opacity:.4;cursor:default;}
+#kkang_phone-root .kp-cf{text-align:center;}
+#kkang_phone-root .kp-cf-ic{width:52px;height:52px;margin:2px auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;background:rgba(229,57,53,.12);}
+#kkang_phone-root .kp-cf-ic.primary{background:var(--primary-bg);}
+#kkang_phone-root .kp-cf-t{font-size:16px;font-weight:800;color:var(--text);margin-bottom:6px;word-break:break-word;}
+#kkang_phone-root .kp-cf-d{font-size:13px;line-height:1.6;color:var(--text-sec);}
+#kkang_phone-root .kp-cf-d .kp-reset-scope,#kkang_phone-root .kp-cf-d .kp-reset-list{text-align:left;}
+#kkang_phone-root .kp-cf-warn{margin-top:10px;font-size:12px;font-weight:700;color:var(--red);}
+#kkang_phone-root .kp-pick-d{font-size:12px;color:var(--text-sec);margin:-4px 0 10px;line-height:1.5;}
+#kkang_phone-root .kp-pick-d .kp-reset-scope{margin:0;}
+#kkang_phone-root .kp-pick-h{font-size:11px;font-weight:700;color:var(--text-muted);margin:12px 0 5px;}
+#kkang_phone-root .kp-pick-list{max-height:210px;overflow-y:auto;border-radius:12px;padding:4px;background:rgba(127,127,127,.08);}
+#kkang_phone-root .kp-pk .clr-row{margin:0;border:none;background:transparent;border-radius:10px;}
+#kkang_phone-root .kp-pk .clr-row:active{background:rgba(127,127,127,.12);}
+#kkang_phone-root .kp-pk .kp-pick-all,#kkang_phone-root .kp-pk .kp-pick-opt{border:1px solid var(--border);border-radius:12px;padding:9px 10px;}
+#kkang_phone-root .kp-pk .kp-pick-all{margin-bottom:4px;}
+#kkang_phone-root .kp-pk .kp-pick-opt{margin-top:10px;}
+#kkang_phone-root .kp-pk .reset-ico{width:22px;text-align:center;color:var(--text-sec);}
+#kkang_phone-root .kp-pk .clr-empty{padding:12px;text-align:center;font-size:12px;color:var(--text-muted);}
+#kkang_phone-root .kp-tab-note{font-size:11px;color:var(--text-muted);padding:2px 4px 8px;}
+
+/* #[캡처] 고르기 · 미리보기 */
+#kkang_phone-root #screen.kp-cap-on #chat-area .msg-row[data-kpidx],#kkang_phone-root #screen.kp-cap-on .ft-talk .ft-msg[data-kpidx]{position:relative;padding-left:30px;cursor:pointer;border-radius:10px;}
+#kkang_phone-root #screen.kp-cap-on #chat-area .msg-row[data-kpidx]::before,#kkang_phone-root #screen.kp-cap-on .ft-talk .ft-msg[data-kpidx]::before{content:"";position:absolute;left:4px;top:50%;width:18px;height:18px;margin-top:-9px;border-radius:50%;border:2px solid var(--border);background:var(--card-bg);box-sizing:border-box;}
+#kkang_phone-root #screen.kp-cap-on #chat-area .msg-row.kp-cap-sel,#kkang_phone-root #screen.kp-cap-on .ft-talk .ft-msg.kp-cap-sel{background:rgba(127,127,127,.1);}
+#kkang_phone-root #screen.kp-cap-on #chat-area .msg-row.kp-cap-sel::before,#kkang_phone-root #screen.kp-cap-on .ft-talk .ft-msg.kp-cap-sel::before{background:var(--primary);border-color:var(--primary);box-shadow:inset 0 0 0 3px var(--card-bg);}
+#kkang_phone-root #screen.kp-cap-on #chat-area,#kkang_phone-root #screen.kp-cap-on .ft-body{padding-bottom:90px;}
+#kkang_phone-root .kp-cap-bar{position:absolute;left:8px;right:8px;bottom:10px;z-index:40;display:flex;align-items:center;gap:6px;padding:10px 12px;border-radius:14px;background:var(--kp-solid-card,var(--white));box-shadow:0 6px 24px rgba(0,0,0,.22);font-size:12.5px;color:var(--text);}
+#kkang_phone-root .kp-cap-bar span{flex:1;min-width:0;font-weight:700;}
+#kkang_phone-root .kp-cap-bar em{display:block;font-style:normal;font-weight:400;font-size:10.5px;color:var(--text-muted);margin-top:2px;}
+#kkang_phone-root .kp-cap-bar button{flex:none;height:34px;padding:0 12px;border:none;border-radius:10px;background:rgba(127,127,127,.14);color:var(--text-sec);font-weight:700;font-family:inherit;cursor:pointer;}
+#kkang_phone-root .kp-cap-bar button.on{background:var(--primary);color:#fff;}
+#kkang_phone-root .kp-cap-bar button[disabled]{opacity:.4;cursor:default;}
+#kkang_phone-root .kp-cap-opts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;}
+#kkang_phone-root .kp-mask-row{display:flex;align-items:center;gap:6px;}
+#kkang_phone-root .kp-mask-row .modal-input{flex:1;min-width:0;height:34px;font-size:13px;margin:0;}
+#kkang_phone-root .kp-mask-row span{color:var(--text-muted);flex:none;}
+#kkang_phone-root .kp-mask-row .btn-icon{flex:none;color:var(--red);}
+#kkang_phone-root .kp-mask-scope{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:8px;background:rgba(127,127,127,.14);font-size:10.5px;font-weight:700;color:var(--text-sec);vertical-align:middle;}
+#kkang_phone-root .kp-cap-add{padding:9px;width:100%;border:1.5px dashed var(--border);border-radius:10px;background:none;color:var(--text-sec);font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-cap-fmt{display:flex;align-items:center;gap:6px;margin:10px 0 2px;}
+#kkang_phone-root .kp-cap-fmt span{flex:1;font-size:12px;font-weight:700;color:var(--text-sec);}
+#kkang_phone-root .kp-cap-dlg .kp-cap-note{margin:-2px 0 8px;}
+#kkang_phone-root .kp-cap-prev{max-height:300px;min-height:110px;overflow:auto;border-radius:12px;background:rgba(127,127,127,.08);display:flex;justify-content:center;align-items:flex-start;padding:8px;}
+#kkang_phone-root .kp-cap-prev .spinner{margin:40px auto;}
+#kkang_phone-root .kp-cap-prev img{width:100%;height:auto;display:block;border-radius:8px;}
+#kkang_phone-root .kp-cap-err{margin:30px 10px;font-size:12px;color:var(--red);text-align:center;}
+#kkang_phone-root .kp-cap-sheet{pointer-events:none;}
+#kkang_phone-root .kp-cap-sheet .chat-area,#kkang_phone-root .kp-cap-sheet .kp-cap-body{overflow:visible !important;height:auto !important;max-height:none !important;flex:none !important;}
+#kkang_phone-root .kp-cap-note{font-size:11px;color:var(--text-sec);opacity:.8;}
+#kkang_phone-root .kp-cap-zoom{flex:none;border-radius:8px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.12);}
+#kkang_phone-root #screen.kp-cap-pick :is(.ig-post,.of-post,.ft-post,.tw-card,.comm-card){outline:2px dashed var(--primary);outline-offset:-3px;cursor:pointer;}
+#kkang_phone-root #screen.kp-cap-pick :is(.ig-post,.of-post,.ft-post,.tw-card,.comm-card).kp-cap-sel{outline:3px solid var(--primary);background:rgba(127,127,127,.1);}
+#kkang_phone-root #screen.kp-cap-pick .s-body{padding-bottom:90px;}
+#kkang_phone-root .kp-ct-me > .avatar,#kkang_phone-root .kp-ct-me > img{flex:0 0 50px !important;width:50px !important;height:50px !important;min-width:50px !important;max-width:50px !important;border-radius:50% !important;aspect-ratio:1/1;object-fit:cover;padding:0 !important;}
+#kkang_phone-root .settings-btn.danger,#kkang_phone-root .settings-btn.danger i{color:var(--red);}
+#kkang_phone-root .kp-wim-books{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:0 0 8px;}
+#kkang_phone-root .kp-wim-books span{font-size:11px;font-weight:700;color:var(--text-sec);margin-right:2px;}
+#kkang_phone-root .kp-wim-books em{font-style:normal;font-size:11px;padding:2px 8px;border-radius:9px;background:rgba(127,127,127,.12);color:var(--text);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#kkang_phone-root .kp-wim-books em small{font-size:9.5px;color:var(--text-muted);}
+#kkang_phone-root .kp-h2b .kp-h2-t{flex-shrink:1;}
+#kkang_phone-root .s-header h2.kp-h2b{min-width:0;}
+#kkang_phone-root .s-header .btn-icon{width:32px;}
+#kkang_phone-root .kp-card-av{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 14px;padding:9px 12px;border-radius:12px;background:rgba(127,127,127,.08);}
+#kkang_phone-root .kp-card-av span{font-size:12.5px;font-weight:600;color:var(--text);}
+#kkang_phone-root .kp-card-av em{display:block;font-style:normal;font-weight:400;font-size:10.5px;color:var(--text-muted);margin-top:2px;}
+#kkang_phone-root .kp-card-av .toggle{flex-shrink:0;}
+#kkang_phone-root .s-header.kp-hd2{height:auto;min-height:52px;flex-wrap:wrap;justify-content:flex-end;row-gap:0;padding-top:4px;padding-bottom:4px;}
+#kkang_phone-root .s-header.kp-hd2>h2{flex:1 0 calc(100% - 48px);min-width:0;}
+#kkang_phone-root .s-header.kp-hd2 .kp-h2-t{flex-shrink:0;}
+#kkang_phone-root .s-header.kp-hd2>.btn-icon:not(:first-child){height:32px;}
+#kkang_phone-root .kp-fav .ct-av{width:52px!important;height:52px!important;min-width:52px!important;max-width:52px!important;flex:none!important;}
+#kkang_phone-root .kp-cap-nopseudo::before,#kkang_phone-root .kp-cap-nopseudo::after{content:none!important;}
