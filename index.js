@@ -1742,6 +1742,10 @@ function renderMsgParts(text, imgUrl, vctx) {
     cardHtml += _kpVoiceCardHtml(body, vctx);
     return '';
   });
+  raw = raw.replace(/\[share:([^:\]]+):([^\]]*)\]/gi, function(m, app, body) {
+    cardHtml += _kpShareCardHtml(app, body);
+    return '';
+  });
   raw = raw.replace(/\[location:([^\]]+)\]/gi, function(m, loc) {
     cardHtml += '<div class="msg-card location-card"><div class="msg-card-icon"><i class="fas fa-location-dot"></i></div><div><div class="msg-card-text">' + escapeHtml(loc) + '</div><div class="msg-card-sub">\uD83D\uDCCD \uC704\uCE58 \uACF5\uC720</div></div></div>';
     return '';
@@ -1781,7 +1785,7 @@ function renderMsgParts(text, imgUrl, vctx) {
   return __parts;
 }
 function stickerPreview(text) {
-  return (text||'').replace(/\[voice:[^\]]*\]/gi, '🎤 음성 메시지').replace(/\[sticker:(\w+)\]/g, function(m, id) {
+  return (text||'').replace(/\[share:([^:\]]+):[^\]]*\]/gi, '🔗 $1 게시글').replace(/\[voice:[^\]]*\]/gi, '🎤 음성 메시지').replace(/\[sticker:(\w+)\]/g, function(m, id) {
     var s = STICKER_MAP[id];
     if (!s) return '';
     var sets = _allStickerSetsRaw();
@@ -6354,7 +6358,7 @@ function rSettings(el) {
       ({ general: 1, msg: 1, image: 1, voice: 1, world: 1 }[tab] ? '<div class="kp-tab-note">🤖 이 탭 설정은 봇마다 따로 저장돼요</div>'
         : (tab === 'trans' || tab === 'prompt') ? '<div class="kp-tab-note">📱 이 탭 설정은 모든 봇 공통이에요</div>' : '') +
       (tab === 'world' ? worldTab : (tab === 'deco' ? decoTab : (tab === 'msg' ? msgTab : (tab === 'image' ? imageTab : (tab === 'prompt' ? _kpPromptTabHtml() : (tab === 'voice' ? voiceTab : (tab === 'trans' ? transTab : generalTab))))))) +
-      '<div class="settings-item" style="justify-content:center;border:none;padding:20px" onclick="nav(\'debug-log\')"><div style="text-align:center;color:var(--text-muted);font-size:11px">📱 깡폰 v3.0.0 · <u>🐞 디버그 로그</u></div></div>' +
+      '<div class="settings-item" style="justify-content:center;border:none;padding:20px" onclick="nav(\'debug-log\')"><div style="text-align:center;color:var(--text-muted);font-size:11px">📱 깡폰 v3.1.0 · <u>🐞 디버그 로그</u></div></div>' +
     '</div>';
   try { _kpApplyMaskDOM(); } catch (e) {} // 텍스트 가리기 적용(설정 화면 자체도 — 규칙 편집칸은 data-nomask로 제외)
   if (tab === 'general' && phoneData.settings.useWorldInfo === true) _kpDrawWIPicker(); // 로어북 항목은 비동기로 채움
@@ -8799,6 +8803,76 @@ async function _captionPhoto(dataUrl) {
   } catch (e) { console.warn('[Phone] 사진 캡션 실패:', e); return ''; }
 }
 
+// #[공유] 앱 글을 문자·단톡으로 공유: [share:앱 이름:글 + 댓글]. 받는 사람(답장 AI)과 메인 채팅(문자 요약)이 글 내용을 읽음
+var _KP_SHARE_RULE = '[share:app:content] = a post shared from a phone app (X, Blind, etc.). content = the post and its comments. Read it and react to that post naturally (opinion, joke, question).\n';
+function _kpShareHeadBtn(onclick) {
+  return '<button class="btn-icon" onclick="' + onclick + '" title="공유"><i class="fas fa-share-nodes"></i></button>';
+}
+function _kpShareClean(t, n) {
+  t = String(t || '').replace(/[\[\]]/g, function (c) { return c === '[' ? '(' : ')'; }).replace(/\s+/g, ' ').trim();
+  return n && t.length > n ? t.slice(0, n) + '…' : t;
+}
+function _kpShareText(kind, app, id) {
+  var head = '', body = '', cm = [], label = '';
+  if (kind === 'tw') {
+    var t = _twFind(id); if (!t) return '';
+    label = 'X';
+    head = (t.name || '') + (t.handle ? ' ' + t.handle : '');
+    body = t.content || '';
+    (t.replyList || []).slice(0, 8).forEach(function (r) { cm.push((r.name || '') + ': ' + _kpShareClean(r.content, 80)); });
+  } else if (kind === 'ig' || kind === 'of' || kind === 'ft') {
+    var q = kind === 'ig' ? (phoneData.instaPosts || []).filter(function (x) { return x.id === id; })[0] : kind === 'of' ? _ofFind(id) : _ftFindPost(id);
+    if (!q) return '';
+    var ofd = kind === 'of' ? _ofGet() : null;
+    var ofLocked = ofd && !ofd.isMine && ((q.lock === 'sub' && !ofd.subscribed) || (q.lock === 'ppv' && !q.unlocked));
+    label = kind === 'ig' ? 'Instagram' : kind === 'of' ? 'OnlyFans' : '팬톡';
+    head = kind === 'ig' ? (q.isUser ? _kpMyName() : (q.author || '')) : kind === 'of' ? (ofd.isMine ? _kpMyName() : (ofd.creator || '')) : (q.author || '');
+    body = (kind === 'ft' ? (q.text || '') : (q.caption || '')) +
+      (ofLocked ? ' (잠긴 사진)' : (q.desc || (kind === 'ft' && q.photo) ? ' (사진: ' + (q.desc || q.caption || q.photo) + ')' : (q.imgUrl ? ' (사진)' : '')));
+    (q.comments || []).slice(0, 8).forEach(function (c) { cm.push((c.name || '') + ': ' + _kpShareClean(c.text, 80)); });
+  } else {
+    var p = _commFind(app, id); if (!p) return '';
+    var cfg = _commCfg(app) || {};
+    label = cfg.label || app;
+    head = p.title || '';
+    body = String(p.content || '').split(_KP_DRAW_SPLIT).filter(function (x, k) { return !(k % 2); }).join(' ');
+    var ctr = { n: 0 };
+    (p.comments || []).slice(0, 8).forEach(function (c) { cm.push(_commDispName(c, ctr, cfg) + ': ' + _kpShareClean(c.text, 80)); });
+  }
+  var txt = (head ? _kpShareClean(head, 60) + ' — ' : '') + _kpShareClean(body, 400) + (cm.length ? ' / 댓글: ' + cm.join('; ') : '');
+  return '[share:' + _kpShareClean(label, 20).replace(/:/g, ' ') + ':' + txt + ']';
+}
+var _kpShareCur = '';
+function kpShareStart(kind, app, id) {
+  _kpShareCur = _kpShareText(kind, app, id);
+  if (!_kpShareCur) { showToast('공유할 글을 못 찾았어요', 'error'); return; }
+  var rows = (phoneData.contacts || []).map(function (n) {
+    return '<button class="kp-share-row" onclick="kpShareTo(\'' + safeJs(n) + '\',false,\'\')">' + renderAvatar(n, 34) + '<span>' + escapeHtml(n) + '</span></button>';
+  });
+  Object.keys(phoneData.groupChats || {}).forEach(function (gid) {
+    var g = phoneData.groupChats[gid]; if (!g || g.spy) return;
+    rows.push('<button class="kp-share-row" onclick="kpShareTo(\'\',true,\'' + safeJs(gid) + '\')"><span class="kp-share-grp"><i class="fas fa-users"></i></span><span>' + escapeHtml(g.name || '단톡') + '</span></button>');
+  });
+  showModal('<div class="modal-dialog">' + _kpDlgHead('<i class="fas fa-share-nodes"></i> 공유') +
+    '<div class="settings-desc" style="margin:0 0 8px">보낼 사람을 고르면 그 채팅방 대기에 들어가요. ✈️로 보내면 받은 사람이 글과 댓글을 읽어요.</div>' +
+    '<div class="kp-share-list">' + (rows.join('') || '<div class="settings-desc">연락처가 없어요.</div>') + '</div>' +
+  '</div>');
+}
+function kpShareTo(name, isGroup, gid) {
+  if (!_kpShareCur) return;
+  var t = _kpShareCur; _kpShareCur = '';
+  hideModal();
+  if (isGroup) { currentScreen = 'group-chat'; currentGroupId = gid; } else { currentScreen = 'dm-chat'; currentContact = name; }
+  try { _setMeta(_META_KEY_SCREEN, JSON.stringify({ s: currentScreen, c: currentContact, g: currentGroupId })); } catch (e) {}
+  _kpQueuePending(name, isGroup, gid, t);
+  showToast('공유 대기 추가 — ✈️로 보내요');
+}
+function _kpShareCardHtml(app, body) {
+  var b = String(body || ''), cut = b.indexOf(' / 댓글: ');
+  var main = cut >= 0 ? b.slice(0, cut) : b, nC = cut >= 0 ? b.slice(cut + 6).split('; ').length : 0;
+  return '<div class="msg-card share-card"><div class="msg-card-icon"><i class="fas fa-share-nodes"></i></div><div><div class="msg-card-text">' + escapeHtml(main.length > 90 ? main.slice(0, 90) + '…' : main) + '</div>' +
+    '<div class="msg-card-sub">🔗 ' + escapeHtml(app) + ' 게시글' + (nC ? ' · 댓글 ' + nC : '') + '</div></div></div>';
+}
 // 대기 메시지 id (1:1 = p…, 단톡 = gp…)
 function _kpPid(grp) { return (grp ? 'gp' : 'p') + Date.now() + '_' + Math.floor(Math.random() * 10000); }
 // 대기 메시지(✈️로 함께 전송)에 추가하고 그 채팅방을 다시 그림. extra = 추가 필드
@@ -9418,6 +9492,7 @@ function buildOverrideHeader(name, mode) {
     '[photo:<text>] from User = the user attached a REAL photo; <text> describes its actual recognized content. React to that content specifically — comment on it, ask about it. If <text> is just "사진"/"image", the content is unknown.\n' +
     '[voice:words] from User = the user sent a VOICE MESSAGE; you heard them say those words in their own voice. React to hearing their voice.\n' +
     '[location:place name] = sharing location\n' +
+    _KP_SHARE_RULE +
     '[gift:category:item_name] = sending a gifticon. category must be one of: coffee, dessert, bakery, food, chicken, store, icecream, movie, game. item_name must match exactly. Example: [gift:coffee:아메리카노 (HOT)], [gift:chicken:양념 치킨]\n' +
     '[appointment:date / time] = making an appointment\n' +
     '[reply:Name:quoted text] message = replying to a specific earlier message. Name = original sender ("' + _kpUN() + '" or your name), quoted text = short excerpt (max 40 chars). Use naturally when you want to reference a specific message in the conversation. Do NOT overuse — only when it adds clarity or feels natural.\n' +
@@ -11765,6 +11840,7 @@ function buildGroupPrompt(gid) {
     '[photo:<text>] from User = the user attached a REAL photo; <text> describes its actual recognized content. React to that content specifically. If <text> is just "사진"/"image", the content is unknown.\n' +
     '[voice:words] from User = the user sent a VOICE MESSAGE; you heard them say those words in their own voice. React to hearing their voice.\n' +
     '[location:place name] = sharing location\n' +
+    _KP_SHARE_RULE +
     '[gift:category:item_name] = sending a gifticon. category must be one of: coffee, dessert, bakery, food, chicken, store, icecream, movie, game. item_name must match exactly. Example: [gift:coffee:아메리카노 (HOT)], [gift:chicken:양념 치킨]\n' +
     '[appointment:date / time] = making an appointment\n' +
     '[reply:Name:quoted text] message = replying to a specific earlier message. Name = original sender ("' + _kpUN() + '" or character name), quoted text = short excerpt (max 40 chars). Use naturally to reference a specific message. Do NOT overuse.\n' +
@@ -12287,6 +12363,7 @@ function _rTwDetail(el, t) {
       '<h2 style="font-size:16px"><i class="fab fa-x-twitter" style="margin-right:6px"></i>게시물</h2>' +
       _kpTrFeedBtn('twitter') +
       _kpCapHeadBtn('kpCapPost(this,\'tw\',\'트위터\')') +
+      _kpShareHeadBtn('kpShareStart(\'tw\',\'twitter\',\'' + safeJs(t.id) + '\')') +
       '<button class="btn-icon" onclick="deleteTweet(\'' + safeJs(t.id) + '\')" title="삭제"><i class="fas fa-trash-can"></i></button>' +
     '</div>' +
     '<div class="s-body">' +
@@ -13138,6 +13215,7 @@ function _instaPostHtml(p) {
             : (p.desc ? _kpFeedPhotoCard('ig-img', p.desc, 'rerollInstaImage(\'' + safeJs(p.id) + '\')') : isTextPost ? '<div class="ig-img ig-img-text"><div class="ig-textcard">' + escapeHtml(_kpTrTxt('insta', p, 'caption')) + '</div></div>' : ''))) +
       '<div class="ig-actions">' +
         '<button class="ig-act ig-like' + (p.liked ? ' on' : '') + '" onclick="toggleInstaLike(\'' + safeJs(p.id) + '\',this)"><i class="' + (p.liked ? 'fas' : 'far') + ' fa-heart"></i></button>' +
+        '<button class="ig-act" title="공유" onclick="kpShareStart(\'ig\',\'insta\',\'' + safeJs(p.id) + '\')"><i class="fas fa-share-nodes"></i></button>' +
         '<span class="ig-act-spacer"></span>' + (rightBtns || '') +
       '</div>' +
       '<div class="ig-likes">좋아요 ' + _twNum(p.likes || 0) + '개</div>' +
@@ -13609,6 +13687,7 @@ function _ofPostHtml(p, of) {
       _ofVoiceHtml(p, of, locked) +
       '<div class="of-post-actions">' +
         '<button class="ig-act of-like' + (p.liked ? ' on' : '') + '" onclick="toggleOfLike(\'' + safeJs(p.id) + '\',this)"><i class="' + (p.liked ? 'fas' : 'far') + ' fa-heart"></i></button>' +
+        '<button class="ig-act" title="공유" onclick="kpShareStart(\'of\',\'onlyfans\',\'' + safeJs(p.id) + '\')"><i class="fas fa-share-nodes"></i></button>' +
         '<span class="ig-act-spacer"></span>' +
         ((phoneData.settings && phoneData.settings.imageGen && !locked && p.imgUrl)
           ? '<button class="ig-act ig-reroll" title="프롬프트 보고 다시 생성" onclick="showOfPrompt(\'' + safeJs(p.id) + '\')"><i class="fas fa-rotate"></i></button>'
@@ -15574,6 +15653,7 @@ function _ftPostHtml(r, p) {
     '<div class="ft-post-t">' + escapeHtml(p.kind === 'me' ? p.text : _kpTrTxt('fantalk', p, 'text')) + '</div>' + _ftPhotoHtml(p, 'post') +
     '<div class="ft-post-f"><button onclick="ftLike(\'' + p.id + '\')"><i class="' + (p.liked ? 'fas' : 'far') + ' fa-heart"></i> ' + _twNum(p.likes || 0) + '</button>' +
       '<button onclick="ftToggleCm(\'' + p.id + '\')"><i class="far fa-comment"></i> ' + cm.length + '</button>' +
+      '<button onclick="kpShareStart(\'ft\',\'fantalk\',\'' + p.id + '\')" title="공유"><i class="fas fa-share-nodes"></i></button>' +
       (p.pending ? '<span class="ft-wait">댓글 기다리는 중…</span>' : '') +
       '</div>' +
     (open && cm.length ? '<div class="ft-cms">' + cm.map(function (c) {
@@ -16203,6 +16283,7 @@ function _rCommDetail(el, app, p, cfg) {
       '<h2><i class="' + cfg.icon + '"></i> ' + escapeHtml(_commBoardLabel(app, p.board)) + '</h2>' +
       _kpTrFeedBtn(app) +
       _kpCapHeadBtn('kpCapPost(this,\'comm\',\'' + safeJs(cfg.label || app) + '\')') +
+      _kpShareHeadBtn('kpShareStart(\'comm\',\'' + app + '\',\'' + safeJs(p.id) + '\')') +
       '<button class="btn-icon" onclick="deleteCommPost(\'' + app + '\',\'' + safeJs(p.id) + '\')" title="삭제"><i class="fas fa-trash-can"></i></button>' +
     '</div>' +
     '<div class="s-body comm-detail-body comm-' + app + '">' +
@@ -16736,6 +16817,8 @@ function _kkangPhoneInit() {
   if (typeof kpCardAvToggle !== 'undefined') window.kpCardAvToggle = kpCardAvToggle;
   if (typeof kpCapPickEnd !== 'undefined') window.kpCapPickEnd = kpCapPickEnd;
   if (typeof kpCapPickNext !== 'undefined') window.kpCapPickNext = kpCapPickNext;
+  if (typeof kpShareStart !== 'undefined') window.kpShareStart = kpShareStart;
+  if (typeof kpShareTo !== 'undefined') window.kpShareTo = kpShareTo;
   if (typeof kpCapOpt !== 'undefined') window.kpCapOpt = kpCapOpt;
   if (typeof kpCapSave !== 'undefined') window.kpCapSave = kpCapSave;
   if (typeof kpPickSync !== 'undefined') window.kpPickSync = kpPickSync;

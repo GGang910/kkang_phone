@@ -2431,3 +2431,9 @@
 #kkang_phone-root .s-header.kp-hd2>.btn-icon:not(:first-child){height:32px;}
 #kkang_phone-root .kp-fav .ct-av{width:52px!important;height:52px!important;min-width:52px!important;max-width:52px!important;flex:none!important;}
 #kkang_phone-root .kp-cap-nopseudo::before,#kkang_phone-root .kp-cap-nopseudo::after{content:none!important;}
+
+#kkang_phone-root .kp-share-list{display:flex;flex-direction:column;gap:4px;max-height:50vh;overflow-y:auto;}
+#kkang_phone-root .kp-share-row{display:flex;align-items:center;gap:10px;width:100%;padding:7px 8px;border:none;border-radius:10px;background:transparent;color:var(--text);font-size:13.5px;font-weight:600;text-align:left;cursor:pointer;font-family:inherit;}
+#kkang_phone-root .kp-share-row:hover{background:rgba(127,127,127,.1);}
+#kkang_phone-root .kp-share-grp{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;flex-shrink:0;border-radius:50%;background:rgba(127,127,127,.16);color:var(--text-sec);}
+#kkang_phone-root .msg-card.share-card .msg-card-icon{background:linear-gradient(135deg,#0EA5E9,#6366F1);}
