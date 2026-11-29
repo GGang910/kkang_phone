@@ -6308,6 +6308,15 @@ function rSettings(el) {
           '<div><div class="settings-label">🎨 유저 외형 태그</div><div class="settings-desc">AI 이미지 생성 시 유저 캐릭터의 외형 묘사</div></div>' +
           '<textarea class="modal-textarea" id="inp-user-appearance" placeholder="예: brown hair, glasses, casual outfit" style="margin:0;min-height:40px;font-size:12px;resize:vertical" onchange="setAppearanceTags(\'__user__\',this.value)">' + escapeHtml(getAppearanceTags('__user__') || '') + '</textarea>' +
           '<button class="modal-btn secondary" id="extract-ap-btn" style="width:100%;font-size:12px" onclick="extractAppearanceFromCard(\'__user__\',\'inp-user-appearance\')"><i class="fas fa-wand-magic-sparkles"></i> 내 페르소나에서 외형 불러오기</button>' +
+        '</div>' +
+        // 🧩 이미지 태그 규칙(모든 봇 공통) — 깡폰 이미지 프롬프트일 때만
+        '<div class="settings-item kp-sub" style="flex-direction:column;align-items:stretch;gap:6px">' +
+          '<div><div class="settings-label">🧩 이미지 태그 규칙 (Danbooru)</div><div class="settings-desc">사진 태그 규칙 · 모든 봇 공통 (외형 태그는 자동으로 붙음)</div></div>' +
+          '<textarea class="modal-textarea" id="inp-sdgen-prompt" style="margin:0;min-height:120px;font-size:11px;line-height:1.45;resize:vertical;font-family:monospace">' + escapeHtml(_sdTagRules()) + '</textarea>' +
+          '<div style="display:flex;gap:8px;justify-content:flex-end">' +
+            '<button class="modal-btn secondary" style="font-size:12px;padding:5px 12px" onclick="resetSdGenPrompt()">기본값 복원</button>' +
+            '<button class="modal-btn primary" style="font-size:12px;padding:5px 12px" onclick="saveSdGenPrompt()">저장</button>' +
+          '</div>' +
         '</div>' : '');
 
 
@@ -6358,7 +6367,7 @@ function rSettings(el) {
       ({ general: 1, msg: 1, image: 1, voice: 1, world: 1 }[tab] ? '<div class="kp-tab-note">🤖 이 탭 설정은 봇마다 따로 저장돼요</div>'
         : (tab === 'trans' || tab === 'prompt') ? '<div class="kp-tab-note">📱 이 탭 설정은 모든 봇 공통이에요</div>' : '') +
       (tab === 'world' ? worldTab : (tab === 'deco' ? decoTab : (tab === 'msg' ? msgTab : (tab === 'image' ? imageTab : (tab === 'prompt' ? _kpPromptTabHtml() : (tab === 'voice' ? voiceTab : (tab === 'trans' ? transTab : generalTab))))))) +
-      '<div class="settings-item" style="justify-content:center;border:none;padding:20px" onclick="nav(\'debug-log\')"><div style="text-align:center;color:var(--text-muted);font-size:11px">📱 깡폰 v3.1.0 · <u>🐞 디버그 로그</u></div></div>' +
+      '<div class="settings-item" style="justify-content:center;border:none;padding:20px" onclick="nav(\'debug-log\')"><div style="text-align:center;color:var(--text-muted);font-size:11px">📱 깡폰 v3.1.1 · <u>🐞 디버그 로그</u></div></div>' +
     '</div>';
   try { _kpApplyMaskDOM(); } catch (e) {} // 텍스트 가리기 적용(설정 화면 자체도 — 규칙 편집칸은 data-nomask로 제외)
   if (tab === 'general' && phoneData.settings.useWorldInfo === true) _kpDrawWIPicker(); // 로어북 항목은 비동기로 채움
@@ -12662,17 +12671,6 @@ function _kpFeedCtxDesc() {
   return '📖 새로고침할 때 최신 채팅 ' + n + '개 (⚙ 일반 › 채팅 인지량)와 인물 정보' + (s.useWorldInfo === true ? '·월드인포' : '') + '를 보고 써요. 그 뒤 채팅은 다음 새로고침 때 반영돼요.';
 }
 function _kpPromptTabHtml() {
-  // 🧩 이미지 태그 규칙(모든 봇 공통) — 깡폰 이미지 프롬프트를 쓸 때만 쓰임(🪄 오토픽 프롬프트면 오토픽이 맡음)
-  var sdRule = (phoneData.settings && phoneData.settings.imageGen) ? (
-        '<div class="settings-item" style="flex-direction:column;align-items:stretch;gap:6px">' +
-          '<div><div class="settings-label">🧩 이미지 태그 규칙 (Danbooru)</div><div class="settings-desc">게시물 사진 태그 규칙 (외형 태그는 자동으로 붙음)</div></div>' +
-          '<textarea class="modal-textarea" id="inp-sdgen-prompt" style="margin:0;min-height:120px;font-size:11px;line-height:1.45;resize:vertical;font-family:monospace">' + escapeHtml(_sdTagRules()) + '</textarea>' +
-          '<div style="display:flex;gap:8px;justify-content:flex-end">' +
-            '<button class="modal-btn secondary" style="font-size:12px;padding:5px 12px" onclick="resetSdGenPrompt()">기본값 복원</button>' +
-            '<button class="modal-btn primary" style="font-size:12px;padding:5px 12px" onclick="saveSdGenPrompt()">저장</button>' +
-          '</div>' +
-        '</div>'
-  ) : '';
   var rows = _KP_GUIDE_ROWS.map(function (r) {
     return '<div class="settings-item" style="flex-direction:column;align-items:stretch;gap:6px">' +
       '<div><div class="settings-label">' + r[1] + '</div>' + (r[2] ? '<div class="settings-desc">' + r[2] + '</div>' : '') + '</div>' +
@@ -12681,7 +12679,7 @@ function _kpPromptTabHtml() {
   }).join('');
   var ofCur = (phoneData.settings && phoneData.settings.ofPromptCustom && String(phoneData.settings.ofPromptCustom).trim()) || _OF_DEFAULT_GUIDE;
   return '<div class="settings-item"><div class="settings-desc" style="margin:0">적은 내용이 그 앱 생성에 최우선으로 붙어요 · 비우면 기본 · {{char}} {{user}} 가능<br>' + _kpFeedCtxDesc().replace('📖 ', '📖 트위터·커뮤·깡통·인스타: ') + '</div></div>' +
-    rows + sdRule +
+    rows +
     '<details class="kp-voice-fold" style="padding:10px 14px">' +
       '<summary>🔞 온리팬스 생성 지침 <span>(수위·내용·보이스)</span></summary>' +
       '<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' +
