@@ -2941,8 +2941,17 @@ function _kpFixedDate() {
   var g = _kpGlobalCfg(); if (g && g.customDate) return g.customDate;
   return (st && st.customDate) || '';
 }
-// 폰 날짜(YYYY-MM-DD, 비면 실제 오늘). 채팅 따라가기면 채팅 속 날짜, 없으면 직접 정한 날짜
-function _kpCustomDate() { return (_kpDateMode() === 'chat' && _kpChatDate()) || _kpFixedDate(); }
+// 폰 날짜(YYYY-MM-DD, 비면 실제 오늘). 채팅 따라가기면 채팅 속 날짜, 없으면 직접 정한 날짜.
+// 채팅 따라가기인데 둘 다 없으면 오늘을 첫 메시지에 적어 고정(실제 자정이 지나도 안 넘어감)
+function _kpCustomDate() {
+  if (_kpDateMode() !== 'chat') return _kpFixedDate();
+  var d = _kpChatDate() || _kpFixedDate(), ch = (ST && ST.chat) || [];
+  if (!d && ch.length && phoneData && phoneData.settings && phoneData.settings.powerOn) {
+    d = _kpDayKey(new Date());
+    if (_kpSetMsgDate(ch[0], 'kp_date', d, false)) _kpSaveChatSoon();
+  }
+  return d;
+}
 // 날짜 모드(봇마다 settings.dateMode, 없으면 예전 공통 값): fixed 직접 정하기 · chat 채팅 따라가기
 function _kpDateMode() {
   var st = phoneData && phoneData.settings, m = st && st.dateMode;
@@ -7368,7 +7377,7 @@ function rSettings(el) {
       ({ general: 1, msg: 1, image: 1, voice: 1, world: 1 }[tab] ? '<div class="kp-tab-note">🤖 이 탭 설정은 봇마다 따로 저장돼요</div>'
         : (tab === 'trans' || tab === 'prompt') ? '<div class="kp-tab-note">📱 이 탭 설정은 모든 봇 공통이에요</div>' : '') +
       (tab === 'world' ? worldTab : (tab === 'deco' ? decoTab : (tab === 'msg' ? msgTab : (tab === 'image' ? imageTab : (tab === 'prompt' ? _kpPromptTabHtml() : (tab === 'voice' ? voiceTab : (tab === 'trans' ? connTab : generalTab))))))) +
-      '<div class="settings-item" style="justify-content:center;border:none;padding:20px" onclick="nav(\'debug-log\')"><div style="text-align:center;color:var(--text-muted);font-size:11px">📱 깡폰 v3.2.0 · <u>🐞 디버그 로그</u></div></div>' +
+      '<div class="settings-item" style="justify-content:center;border:none;padding:20px" onclick="nav(\'debug-log\')"><div style="text-align:center;color:var(--text-muted);font-size:11px">📱 깡폰 v3.2.1 · <u>🐞 디버그 로그</u></div></div>' +
     '</div>';
   try { _kpApplyMaskDOM(); } catch (e) {} // 텍스트 가리기 적용(설정 화면 자체도 — 규칙 편집칸은 data-nomask로 제외)
   if (tab === 'general' && phoneData.settings.useWorldInfo === true) _kpDrawWIPicker(); // 로어북 항목은 비동기로 채움
