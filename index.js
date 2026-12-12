@@ -21,6 +21,7 @@
    #[이미지]    통합 이미지 시트 · 태그 변환 · 다인 장면 · 이미지 프롬프트 편집
    #[오토픽]    AutoPic 연동(인물 태그·프롬프트·직접 생성)
    #[월드인포]  로어북 참조 · 항목 선택
+   #[Memoria]   Memoria(장기기억 확장) 요약을 폰 맥락에 넣기 · 한도에 맞춰 자르기
    #[알림]      알림 배너 · 채팅 위 알림 · NPC가 먼저 연락
    #[설정]      설정 화면(탭별 HTML) · 디버그 로그 화면
    #[폰꾸]      폰꾸 저장소 · 테마 · 포인트 컬러 · 바탕색 · 배경화면 · 폰트 · 텍스트 가리기
@@ -29,6 +30,7 @@
    #[세계관]    폰 지역·언어 · 앱별 세계관/덕질 모드
    #[트위터] #[인스타] #[온팬] #[라이브] #[커뮤](블라인드·에타 공용 엔진) #[깡통]
    #[팬톡]      팬톡 앱(아티스트↔팬: 💬 톡 + 📝 피드, 팬 모드·아티스트 모드)
+   #[주기]      주기 앱(생리·배란 / 오메가 히트·억제제) · 캐릭터에게 상태 한 줄
    #[노출]      window 노출(인라인 onclick용)
    #[이벤트]    진입점 · eventSource.on 배선
    ═══ */
@@ -69,21 +71,20 @@
   // 없으면(=선택 안 함) ST 연결 관리자의 '현재 선택된 프로필'을 그대로 따라간다.
   // 🧠 추론 최소화(기본 켜짐): 폰 요청에만 reasoning_effort='min'을 실어 보낸다(메인 채팅 설정은 그대로).
   function _kpReasonOverride() {
-    var s = (typeof phoneData !== "undefined" && phoneData && phoneData.settings) || {};
-    return s.minReasoning === false ? {} : { reasoning_effort: "min" };
+    return _kpShared("minReasoning") === false ? {} : { reasoning_effort: "min" };
   }
   function _kpEffectiveProfileId() {
     try {
-      var s = (typeof phoneData !== "undefined" && phoneData && phoneData.settings) || {};
-      if (s.phoneProfileId) return s.phoneProfileId;
+      var pid = _kpShared("phoneProfileId");
+      if (pid) return pid;
       var cm = ST && ST.extensionSettings && ST.extensionSettings.connectionManager;
       if (cm && cm.selectedProfile) return cm.selectedProfile;
     } catch (e) {}
     return "";
   }
-  // 프리필(설정 > 일반, 봇별) — 폰 답장 앞에 미리 써두는 어시스턴트 글. 비어 있으면 ''
+  // 프리필(설정 > 일반, 모든 봇 공통) — 폰 답장 앞에 미리 써두는 어시스턴트 글. 비어 있으면 ''
   function _kpPrefill() {
-    try { var p = String(_kpBotGet('prefill') || ''); return p.trim() ? _kpSubst(p) : ''; } catch (e) { return ''; }
+    try { var p = String(_kpShared('prefill') || ''); return p.trim() ? _kpSubst(p) : ''; } catch (e) { return ''; }
   }
   // 모델이 프리필까지 다시 붙여 보내면 떼어냄
   function _kpCutPrefill(res, pf) {
@@ -93,18 +94,19 @@
   }
   function _kpTransport(hasImage) {
     try {
-      var s = (typeof phoneData !== "undefined" && phoneData && phoneData.settings) || {};
       var svc = ST && ST.ConnectionManagerRequestService;
       if (_kpEffectiveProfileId() && !hasImage && svc && typeof svc.sendRequest === "function") return "profile";
-      if (!hasImage && s.lightMode !== false && ST && typeof ST.generateRaw === "function") return "raw";
+      if (!hasImage && _kpShared("lightMode") !== false && ST && typeof ST.generateRaw === "function") return "raw";
     } catch (e) {}
     return "pipeline";
   }
 
   async function generate(params) {
-    const prompt = (typeof params === "string")
+    let prompt = (typeof params === "string")
       ? params
       : (params.user_input || params.prompt || "");
+    if (typeof prompt === "string" && prompt.indexOf("\u27E6KP") >= 0) prompt = await _kpFillPh(prompt); // 아직 없는 인물 요약·세계관 요약을 만들어 채움
+    if (typeof prompt === "string") _kpReqNote(typeof params === "object" && params ? params.tag : "", prompt); // 설정 › 연결·번역 › 최근 폰 요청
     const hasImage = (typeof params === "object" && params && params.image);
     const transport = _kpTransport(hasImage);
     // ── 1) 폰 전용 연결 프로필: 전역(메인 채팅) 연결 안 건드리고 그 프로필로만 격리 호출 ──
@@ -126,7 +128,7 @@
       }
     }
     // ── 2) 경량 호출: 현재 연결로 프롬프트만 전송(프리셋·풀채팅·WI 미동봉 → 토큰 대폭 절약) ──
-    //     맥락은 격리 모드 선별주입(_isolatedCtxBlock)이 담당. settings.lightMode(기본 ON)로 제어.
+    //     맥락은 격리 모드 선별주입(_isolatedCtxBlock)이 담당. 공통 설정 lightMode(기본 ON)로 제어.
     if (transport !== "pipeline" && ST && typeof ST.generateRaw === "function") {
       try {
         var _pf = _kpPrefill();
@@ -304,11 +306,27 @@
   // #[오토픽] ── 오토픽 연동: 인물 태그 · 이미지 프롬프트(오토픽 지침) · 직접 생성(그림체·리스케일·바이브·레퍼런스) ──
 // 설정(봇별): autopicLink(연동 켜기) · apTags · apPrompt('kp'|'ap') · apUse.
 // #[저장] 이미지·음성 탭 설정 = 봇별 묶음(phoneData.settings): imageGen · imgAuto · autopicLink · apUse · apTags · apPrompt ·
-//   ttsOn · ttsMode · mcVoiceLink · mcSfx · meLang · meLangMode · prefill · personaAvatar · charCardAvatar · stkHide · stkAiOff.
+//   ttsOn · ttsMode · mcVoiceLink · mcSfx · meLang · meLangMode · personaAvatar · charCardAvatar · stkHide · stkAiOff.
 //   이 봇에 값이 없으면 예전 공통 값(globalCfg)을 그대로 씀.
-// 설정 탭별 저장: 일반·연락·이미지·음성·세계관 = 봇마다 / 번역·프롬프트 = 모든 봇 공통 / 폰꾸 = 공통 + '이 봇만' 덮어쓰기.
+// 설정 탭별 저장: 일반(프리필만 공통)·연락·이미지·음성·세계관 = 봇마다 / 연결·번역·프롬프트 = 모든 봇 공통 / 폰꾸 = 공통 + '이 봇만' 덮어쓰기.
 function _kpBotGet(k) { var st = phoneData && phoneData.settings; if (st && st[k] !== undefined) return st[k]; return (_kpGlobalCfg() || {})[k]; }
 function _kpBotSet(k, v) { if (!phoneData.settings) phoneData.settings = {}; phoneData.settings[k] = v; saveData(); }
+// 연결·번역 탭 설정·프리필 = 모든 봇 공통(globalCfg). 공통 값이 없으면 예전 봇별 값
+var _KP_SHARED_KEYS = ['phoneProfileId', 'lightMode', 'minReasoning', 'prefill'];
+function _kpShared(k) {
+  var g = _kpGlobalCfg(); if (g && g[k] !== undefined) return g[k];
+  var st = typeof phoneData !== 'undefined' && phoneData && phoneData.settings; return st ? st[k] : undefined;
+}
+// 공통 값이 아직 없으면 이 봇에서 바꿔 둔 값(기본값 아닌 것)을 복사. 봇별 값은 지우지 않음(예전 버전으로 돌아가도 그대로)
+function _kpSharedFrom(st) {
+  var g = _kpGlobalCfg(), ch = false; if (!g || !st) return;
+  _KP_SHARED_KEYS.forEach(function (k) {
+    var v = st[k];
+    if (g[k] === undefined && (v === false || (typeof v === 'string' && v.trim()))) { g[k] = v; ch = true; }
+  });
+  if (ch) _saveExtSettings();
+}
+function kpSharedToggle(k) { _kpSetGlobalCfg(k, _kpShared(k) === false); try { _rSettingsKeep(); } catch (e) {} }
 // 연동하면 오토픽 설정을 쓰고, 그림체·리스케일·바이브·레퍼런스는 apUse로 하나씩 뺄 수 있다(기본 전부 씀).
 // 오토픽 인물 태그 = extension_settings.AutoPic.characterPrompts[현재 카드 avatar] = [{ name, prompt, clothing, uc, enabled }]
 function _kpApOn() { var st = phoneData && phoneData.settings; return !!(st && st.imageGen && st.autopicLink && _autopicAvail()); }
@@ -482,7 +500,7 @@ async function _kpApSceneBlock(desc, cands, forced, ctxText) {
     (ctxText ? 'Context: ' + String(ctxText).slice(0, 200) + '\n' : '') + 'Output the block now.';
   var out = '';
   try { out = await _kpTagProfileGen(sys, usr, 600); } catch (e) {}
-  if (!out || !/<scene|<apchar/i.test(out)) { try { out = await _kpCleanGen(sys, usr, '', 600); } catch (e) {} }
+  if (!out || !/<scene|<apchar/i.test(out)) { try { out = await _kpCleanGen(sys, usr, '', 600, null, null, '🪄 오토픽 장면'); } catch (e) {} }
   out = String(out || '');
   if (/<scene|<apchar/i.test(out) && !/<autopic/i.test(out)) out = '<autopic>\n' + out;
   if (/<autopic/i.test(out) && !/<\/autopic>/i.test(out)) out += '\n</autopic>';
@@ -627,8 +645,8 @@ function _kpApSettingsHtml() {
     const willShow = root.style.display === "none";
     setPhoneVisible(willShow);
     if (willShow && typeof clearPhoneUiFromChat === "function") { try { clearPhoneUiFromChat(); } catch (e) {} }
-    // 폰을 다시 열 때 설정 화면이면 일반 탭부터
-    if (willShow && currentScreen === 'settings' && _settingsTab !== 'general') { _settingsTab = 'general'; try { renderScreen(); } catch (e) {} }
+    // 폰을 다시 열 때 설정 화면이면 첫 탭(🔌 연결·번역)부터
+    if (willShow && currentScreen === 'settings' && _settingsTab !== 'trans') { _settingsTab = 'trans'; try { renderScreen(); } catch (e) {} }
   }
 
   function mountPhone() {
@@ -1241,7 +1259,7 @@ function _kpSetGlobalCfg(key, val) {
 // #[폰꾸] ── 폰꾸 저장소: 모든 폰 공통 = globalCfg(기본). 봇마다 '이 봇만'을 켜면(decoByBot[봇키].__on)
 //   그 봇에서 바꾼 값만 decoByBot[봇키]에 저장되고, 읽을 땐 공통 값 위에 덮어씌워 보인다(안 바꾼 값은 공통을 따름).
 // 화면 모드·바탕색·투명도·포인트 컬러·배경화면(+GIF 위치 wpPos)·어둡게·폰트·날짜·시계 위치가 여기 들어간다.
-var _KP_DECO_KEYS = ['themeMode', 'themeBg', 'themeAlpha', 'accent', 'wallpaper', 'wpPos', 'wpDim', 'font', 'customDate', 'clockPos'];
+var _KP_DECO_KEYS = ['themeMode', 'themeBg', 'themeAlpha', 'accent', 'wallpaper', 'wpPos', 'wpDim', 'font', 'clockPos'];
 function _kpDecoBot(make) {
   var g = _kpGlobalCfg(), st = _kpExtStore(); if (!g || !st) return null;
   if (!g._decoV2) { delete g.decoScope; st.decoByBot = {}; g._decoV2 = true; _saveExtSettings(); } // 예전 '봇 전체 복사' 방식 정리 → 모두 공통으로
@@ -2335,9 +2353,9 @@ function _normalizePhoneData(data) {
   if (data.settings.chatCtxMsgs === undefined) data.settings.chatCtxMsgs = 3;
   if (!data.settings.ctxV2) { data.settings.ctxV2 = true; if (data.settings.chatCtxMsgs === 5) data.settings.chatCtxMsgs = 3; } // 예전 기본값 5 → 3
   if (data.settings.minReasoning === undefined) data.settings.minReasoning = true; // 🧠 추론 최소화 기본 켜짐
-  if (data.settings.chatCtxMode !== 'full' && data.settings.chatCtxMode !== 'trim') data.settings.chatCtxMode = 'trim'; // 📜 읽는 방식 기본 = 잘라서 읽기
   if (data.settings.autopicLink === undefined) data.settings.autopicLink = false; // 오토픽(AutoPic) NAI 리스케일 연동
   if (data.settings.lightMode === undefined) data.settings.lightMode = true; // 경량 API 호출(generateRaw) — 메인 프리셋·풀채팅 미동봉
+  _kpSharedFrom(data.settings); // 공통 설정(연결·프리필)이 없으면 이 봇 값을 복사
   if (data.settings.probChatContact === undefined) data.settings.probChatContact = 18; // 채팅 반응 연락 확률(%)
   if (data.settings.probFirstDm === undefined) data.settings.probFirstDm = 15; // 랜덤 먼저 DM 확률(%)
   if (data.settings.probIncomingCall === undefined) data.settings.probIncomingCall = 8; // 랜덤 수신 전화 확률(%)
@@ -2411,6 +2429,79 @@ function _kpSaveNow() {
     _setMeta(_META_KEY_DATA, jsonStr);
     saveMetadata(); // (3-C) ST chatMetadata 영속화
   } catch(e) { console.error('[Phone] Save err:', e); }
+  if (Date.now() < _kpOffUntil) _kpOffloadSoon(3000);
+}
+// #[저장] ── 큰 사진은 채팅 파일 밖으로 ──
+// 폰 데이터는 채팅 파일에 같이 저장돼 메시지마다 통째로 다시 쓰인다. 그 안의 큰 사진(data URL)은
+// 이 봇의 이미지 폴더(user/images/봇 이름 — 실리태번 이미지 생성과 같은 곳)에 파일로 올리고 주소만 남긴다.
+// 채팅을 열 때 한 번, 사진을 고른 뒤 10분 동안은 저장할 때마다 확인한다.
+var _kpOffBusy = false, _kpOffTimer = 0, _kpOffUntil = 0;
+function _kpOffloadSoon(ms) { clearTimeout(_kpOffTimer); _kpOffTimer = setTimeout(_kpOffloadImgs, ms || 3000); }
+// 봇 이미지 폴더 이름: 실리태번 이미지 생성과 같은 규칙(캐릭터 이름, 단톡이면 그룹 id)
+function _kpImgFolder() {
+  try {
+    var c = _getCtx() || ST;
+    if (c.groupId) return String(c.groupId);
+    var ch = c.characters && c.characters[c.characterId];
+    if (ch && ch.name) return String(ch.name);
+  } catch (e) {}
+  return 'kkang_phone';
+}
+async function _kpUploadImg(du) {
+  var m = /^data:image\/(png|jpe?g|webp|gif);base64,/i.exec(du); if (!m) return '';
+  var f = _kpImgFolder();
+  var res = await fetch('/api/images/upload', { method: 'POST', headers: _kpHdr(), body: JSON.stringify({
+    image: du.slice(m[0].length), format: m[1].toLowerCase().replace('jpeg', 'jpg'), ch_name: f,
+    filename: f + '_kp_' + Date.now() + '_' + Math.floor(Math.random() * 1000) }) });
+  if (!res.ok) return '';
+  var j = await res.json(), p = String((j && j.path) || '');
+  return p ? (p.charAt(0) === '/' ? p : '/' + p) : '';
+}
+async function _kpOffloadImgs() {
+  if (_kpOffBusy || typeof phoneData === 'undefined' || !phoneData) return;
+  var data = phoneData, found = [];
+  (function walk(o, d) {
+    if (d > 8) return;
+    for (var k in o) {
+      if (!Object.prototype.hasOwnProperty.call(o, k)) continue;
+      var v = o[k];
+      if (typeof v === 'string') { if (v.length > 60000 && v.lastIndexOf('data:image/', 0) === 0) found.push([o, k]); }
+      else if (v && typeof v === 'object') walk(v, d + 1);
+    }
+  })(data, 0);
+  if (!found.length) return;
+  _kpOffBusy = true;
+  var done = 0;
+  try {
+    for (var i = 0; i < found.length && phoneData === data; i++) {
+      var o = found[i][0], k = found[i][1], du = o[k], url = '';
+      try { url = await _kpUploadImg(du); } catch (e) {}
+      if (url && o[k] === du) { o[k] = url; done++; }
+    }
+  } finally { _kpOffBusy = false; }
+  if (done && phoneData === data) { saveData(); _kpLog('저장', '사진 ' + done + '장을 채팅 밖 파일로 옮김'); }
+}
+// 고른 사진을 긴 변 1600px JPEG로 줄임(GIF·작은 사진은 그대로) — 저장 용량·사진 인식 토큰 절약
+function _kpShrinkImg(du, cb) {
+  if (/^data:image\/gif/i.test(du) || du.length < 350000) { cb(du); return; }
+  var img = new Image();
+  img.onload = function () {
+    try {
+      var k = Math.min(1, 1600 / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+      var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+      var out = cv.toDataURL('image/jpeg', 0.88);
+      cb(out.length < du.length ? out : du);
+    } catch (e) { cb(du); }
+  };
+  img.onerror = function () { cb(du); };
+  img.src = du;
+}
+// 파일로 옮긴 사진을 다시 data URL로(사진 다시 인식용)
+function _kpUrlToDataUrl(u) {
+  return fetch(u).then(function (r) { return r.blob(); }).then(function (b) {
+    return new Promise(function (res, rej) { var fr = new FileReader(); fr.onload = function () { res(String(fr.result)); }; fr.onerror = rej; fr.readAsDataURL(b); });
+  });
 }
 function ensureConv(name) {
   if (!phoneData.conversations[name]) phoneData.conversations[name] = { messages: [], unread: 0 };
@@ -2750,7 +2841,7 @@ function _applyNav(screen, params) {
   hideCtx(); hideEmojiPicker(); hideMentionPicker();
   _commOpenId = null; // 커뮤니티 글 열람 상태 초기화(다른 화면 이동 시 목록부터)
   _twOpenId = null;   // 트윗 상세 열람 상태 초기화
-  if (screen === 'settings' && currentScreen !== 'settings') _settingsTab = 'general'; // 설정은 들어올 때마다 일반 탭부터
+  if (screen === 'settings' && currentScreen !== 'settings') _settingsTab = 'trans'; // 설정은 들어올 때마다 첫 탭(🔌 연결·번역)부터
   currentScreen = screen;
   if (params.contact !== undefined) currentContact = params.contact;
   if (params.groupId !== undefined) currentGroupId = params.groupId;
@@ -2806,6 +2897,8 @@ function renderScreen() {
     case 'everytime': rCommunity(el, 'everytime'); break;
     case 'kkangton': rCommunity(el, 'kkangton'); break;
     case 'fantalk': rFanTalk(el); break;
+    case 'cycle': rCycle(el); break;
+    case 'hypno': rHypno(el); break;
     default:
       rHome(el);
   }
@@ -2842,10 +2935,202 @@ function updateSB() {
   var el = _kpEl('sb-time');
   if (el) el.textContent = _getPhoneTime();
 }
-// 폰 날짜: 폰꾸 저장소(_kpDeco)의 customDate, 없으면 예전 봇별 settings.customDate
-function _kpCustomDate() {
-  var d = _kpDeco(); if (d && d.customDate) return d.customDate;
-  return (phoneData && phoneData.settings && phoneData.settings.customDate) || ''; // 예전 봇별 저장값
+// 직접 정한 폰 날짜: 봇마다 settings.fixedDate, 없으면 예전 공통 globalCfg.customDate, 그다음 더 예전 봇별 settings.customDate
+function _kpFixedDate() {
+  var st = phoneData && phoneData.settings; if (st && st.fixedDate) return st.fixedDate;
+  var g = _kpGlobalCfg(); if (g && g.customDate) return g.customDate;
+  return (st && st.customDate) || '';
+}
+// 폰 날짜(YYYY-MM-DD, 비면 실제 오늘). 채팅 따라가기면 채팅 속 날짜, 없으면 직접 정한 날짜
+function _kpCustomDate() { return (_kpDateMode() === 'chat' && _kpChatDate()) || _kpFixedDate(); }
+// 날짜 모드(봇마다 settings.dateMode, 없으면 예전 공통 값): fixed 직접 정하기 · chat 채팅 따라가기
+function _kpDateMode() {
+  var st = phoneData && phoneData.settings, m = st && st.dateMode;
+  if (!m) { var g = _kpGlobalCfg(); m = g && g.dateMode; }
+  return m === 'chat' ? 'chat' : 'fixed';
+}
+
+// ── 채팅 따라가기 날짜 ──
+// 메시지 extra.kp_date = [PHONE:DATE] 태그·직접 수정 날짜, extra.kp_date_s = 상태창에서 읽은 날짜.
+// 마지막 메시지부터 거슬러 올라가 처음 나오는 날짜가 지금 날짜(메시지를 지우거나 스와이프하면 같이 바뀜).
+var _kpCDVer = 0;     // 바뀌면 날짜 다시 계산
+var _kpCDSkip = -1;   // 다시 뽑는 중인 메시지 번호(스와이프·재생성) — 계산에서 뺌
+var _kpCDC = { k: '' };
+var _kpCDLast = null; // 마지막으로 반영한 날짜
+var _KP_DATE_TAG_RE = /\[PHONE\s*:\s*DATE\s*:\s*([^\]]*)\]/gi;
+var _KP_MON3 = 'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec';
+var _KP_RE_FULL = /(?<!\d)(\d{4})\s*(?:년\s*|[.\-\/]\s*)(\d{1,2})\s*(?:월\s*|[.\-\/]\s*)(\d{1,2})(?!\d)/;
+var _KP_RE_EN_MDY = new RegExp('\\b(' + _KP_MON3 + ')[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})', 'i');
+var _KP_RE_EN_DMY = new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(' + _KP_MON3 + ')[a-z]*\\.?,?\\s+(\\d{4})', 'i');
+var _KP_RE_KO_MD = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/;
+var _KP_RE_NUM_MD = /(?:^|[^\d.\/:])(\d{1,2})\s*[.\/]\s*(\d{1,2})(?![\d.\/:%])/;
+var _KP_RE_WD = /^\s*[(\[]?\s*(?:[일월화수목금토](?:요일)?(?![가-힣])|(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*\b)/i;
+var _KP_RE_DLBL = /날짜|\bdate\b|📅|📆|🗓/i;
+function _kpIsYmd(v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v); }
+function _kpMkYmd(y, m, d) {
+  y = +y; m = +m; d = +d;
+  if (!(y >= 1000 && y <= 9999 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return '';
+  var r = _kpCycStr(Math.round(Date.UTC(y, m - 1, d) / 864e5));
+  return +r.slice(8) === d ? r : ''; // 2/30 같은 없는 날
+}
+// 연도 없는 월·일 → ref와 가장 가까운 해
+function _kpNearYmd(m, d, ref) {
+  var r = _kpIsYmd(ref) ? ref : _kpDayKey(new Date()), ry = +r.slice(0, 4), rn = _kpCycNum(r), best = '', bd = 1e9;
+  [ry - 1, ry, ry + 1].forEach(function (y) { var v = _kpMkYmd(y, m, d), dd = v ? Math.abs(_kpCycNum(v) - rn) : 1e9; if (dd < bd) { bd = dd; best = v; } });
+  return best;
+}
+// [PHONE:DATE:값] → YYYY-MM-DD. +N/-N은 ref에서 N일 뒤/앞
+function _kpParseDateVal(v, ref) {
+  v = String(v || '').trim();
+  var r = _kpIsYmd(ref) ? ref : _kpDayKey(new Date()), m = v.match(/^([+-])\s*(\d{1,4})/);
+  if (m) return _kpCycStr(_kpCycNum(r) + (m[1] === '-' ? -1 : 1) * +m[2]);
+  if ((m = v.match(_KP_RE_FULL))) return _kpMkYmd(m[1], m[2], m[3]);
+  if ((m = v.match(_KP_RE_KO_MD) || v.match(/(\d{1,2})\s*[.\/\-]\s*(\d{1,2})/))) return _kpNearYmd(m[1], m[2], r);
+  return '';
+}
+// 상태창 날짜 읽기. 대사(따옴표)·긴 문단은 건너뜀. 날짜 표시(📅·날짜·Date)가 붙은 줄이 먼저,
+// 없으면 연도나 요일이 붙은 첫 날짜. 연도 없는 날짜는 ref와 가까운 해로
+function _kpStatusDate(text, ref) {
+  var lines = String(text || '').replace(/<[^>]*>/g, '\n').split('\n'), alt = '';
+  for (var i = 0; i < lines.length; i++) {
+    var ln = lines[i];
+    if (!ln || ln.length > 300 || !/\d/.test(ln) || /["“”]/.test(ln)) continue;
+    var lbl = _KP_RE_DLBL.test(ln), m, v = '';
+    if ((m = ln.match(_KP_RE_FULL))) v = _kpMkYmd(m[1], m[2], m[3]);
+    else if ((m = ln.match(_KP_RE_EN_MDY))) v = _kpMkYmd(m[3], _KP_MON3.split('|').indexOf(m[1].toLowerCase()) + 1, m[2]);
+    else if ((m = ln.match(_KP_RE_EN_DMY))) v = _kpMkYmd(m[3], _KP_MON3.split('|').indexOf(m[2].toLowerCase()) + 1, m[1]);
+    else if ((m = ln.match(_KP_RE_KO_MD) || ln.match(_KP_RE_NUM_MD)) && (lbl || _KP_RE_WD.test(ln.slice(m.index + m[0].length)))) v = _kpNearYmd(m[1], m[2], ref);
+    if (!v) continue;
+    if (lbl) return v;
+    if (!alt) alt = v;
+  }
+  return alt;
+}
+// from번 메시지부터 거슬러 올라가며 날짜 찾기(저장 안 된 상태창 글은 최근 100개까지만 읽음)
+function _kpScanDate(from) {
+  var ch = (ST && ST.chat) || [], base = _kpFixedDate();
+  for (var i = Math.min(from, ch.length - 1); i >= 0; i--) {
+    var m = ch[i];
+    if (!m || i === _kpCDSkip) continue;
+    var e = m.extra;
+    if (e && _kpIsYmd(e.kp_date)) return e.kp_date;
+    if (e && _kpIsYmd(e.kp_date_s)) return e.kp_date_s;
+    if (from - i < 100 && !m.is_user && !m.is_system && typeof m.mes === 'string') { var v = _kpStatusDate(m.mes, base); if (v) return v; }
+  }
+  return '';
+}
+function _kpChatDate() {
+  var ch = (ST && ST.chat) || [], n = ch.length, l = ch[n - 1];
+  var k = _kpCDVer + '|' + _kpCDSkip + '|' + n + '|' + (l ? (l.swipe_id || 0) + ':' + String(l.mes || '').length : '');
+  if (_kpCDC.k !== k || _kpCDC.ch !== ch) _kpCDC = { k: k, ch: ch, v: _kpScanDate(n - 1) };
+  return _kpCDC.v;
+}
+// 메시지(와 지금 스와이프 기록)에 날짜 저장. v가 비면 지움, keep이면 그대로 둠. 바뀌었으면 true
+function _kpSetMsgDate(msg, key, v, keep) {
+  if (!msg || (!v && keep)) return false;
+  var si = (Array.isArray(msg.swipe_info) && typeof msg.swipe_id === 'number') ? msg.swipe_info[msg.swipe_id] : null, changed = false;
+  [msg, si].forEach(function (o) {
+    if (!o || typeof o !== 'object') return;
+    if (!o.extra || typeof o.extra !== 'object') { if (!v) return; o.extra = {}; }
+    if ((o.extra[key] || '') === (v || '')) return;
+    if (v) o.extra[key] = v; else delete o.extra[key];
+    changed = true;
+  });
+  if (changed) _kpCDVer++;
+  return changed;
+}
+var _kpChatSaveT = 0;
+function _kpSaveChatSoon() {
+  clearTimeout(_kpChatSaveT);
+  _kpChatSaveT = setTimeout(function () { try { if (ST && typeof ST.saveChat === 'function') ST.saveChat(); } catch (e) {} }, 1500);
+}
+// 날짜 직접 바꾸기 — 채팅 따라가기면 마지막 메시지에 저장(그 뒤로 이 날짜), 아니면 직접 정한 날짜로
+function _kpSetPhoneDate(ymd) {
+  var ch = (ST && ST.chat) || [], last = ch[ch.length - 1];
+  if (_kpDateMode() === 'chat' && last) { if (_kpSetMsgDate(last, 'kp_date', ymd, false)) _kpSaveChatSoon(); }
+  else _kpBotSet('fixedDate', ymd);
+}
+// 메인 채팅 새 답장: [PHONE:DATE] 태그를 지우고, 채팅 따라가기면 태그·상태창 날짜를 메시지에 저장
+function _kpChatDateOnMsg(mid, type) {
+  _kpCDSkip = -1;
+  try {
+    if (!ST || !ST.chat || !phoneData || !phoneData.settings || !phoneData.settings.powerOn) return;
+    var ch = ST.chat, idx = (typeof mid === 'number' && mid >= 0 && mid < ch.length) ? mid : ch.length - 1, msg = ch[idx];
+    if (!msg || msg.is_user || typeof msg.mes !== 'string') return;
+    var tag = '', dirty = false;
+    if (/\[PHONE\s*:\s*DATE\s*:/i.test(msg.mes)) {
+      msg.mes = msg.mes.replace(_KP_DATE_TAG_RE, function (_m, v) { tag = String(v).trim(); return ''; })
+        .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      if (Array.isArray(msg.swipes) && typeof msg.swipes[msg.swipe_id] === 'string') msg.swipes[msg.swipe_id] = msg.mes;
+      try { if (typeof ST.updateMessageBlock === 'function') ST.updateMessageBlock(idx, msg); } catch (e) {}
+      dirty = true;
+    }
+    if (_kpDateMode() === 'chat') {
+      var prev = _kpScanDate(idx - 1) || _kpFixedDate() || _kpDayKey(new Date());
+      var keep = type === 'continue' || type === 'append' || type === 'appendFinal';
+      if (_kpSetMsgDate(msg, 'kp_date', tag ? _kpParseDateVal(tag, prev) : '', keep)) dirty = true;
+      if (_kpSetMsgDate(msg, 'kp_date_s', _kpStatusDate(msg.mes, prev), keep)) dirty = true;
+    }
+    if (dirty) _kpSaveChatSoon();
+  } catch (e) {}
+}
+// 메시지 수정: 상태창 날짜 다시 읽기
+function _kpChatDateOnEdit(mid) {
+  try {
+    var msg = ST && ST.chat && ST.chat[mid];
+    if (_kpDateMode() === 'chat' && msg && !msg.is_user && typeof msg.mes === 'string') {
+      var prev = _kpScanDate(mid - 1) || _kpFixedDate() || _kpDayKey(new Date());
+      if (_kpSetMsgDate(msg, 'kp_date_s', _kpStatusDate(msg.mes, prev), false)) _kpSaveChatSoon();
+    }
+  } catch (e) {}
+  _kpSyncDatePrompt(); _kpSyncCyclePrompt();
+}
+// 메인 생성 시작: 스와이프·재생성이면 그 메시지는 날짜 계산에서 빼고 프롬프트 갱신
+function _kpChatDateOnGen(type, _opts, dryRun) {
+  try {
+    if (dryRun || type === 'quiet') return;
+    var ch = (ST && ST.chat) || [], last = ch[ch.length - 1];
+    _kpCDSkip = ((type === 'swipe' || type === 'regenerate') && last && !last.is_user) ? ch.length - 1 : -1;
+    if (_kpCDSkip >= 0 && last.extra) { delete last.extra.kp_date; delete last.extra.kp_date_s; } // 새 스와이프는 날짜 없이 시작
+    _kpSyncDatePrompt(); _kpSyncCyclePrompt();
+  } catch (e) {}
+}
+// KKANG_PHONE_DATE: 채팅 따라가기일 때 매 턴 지금 폰 날짜와 날짜 태그 규칙. 날짜가 바뀌었으면 홈·주기 화면 갱신
+function _kpSyncDatePrompt() {
+  _kpCDVer++;
+  try {
+    if (ST && typeof ST.setExtensionPrompt === 'function') {
+      var EP_POS = (ST.extension_prompt_types && typeof ST.extension_prompt_types.IN_CHAT === 'number') ? ST.extension_prompt_types.IN_CHAT : 1, t = '';
+      if (phoneData && phoneData.settings && phoneData.settings.powerOn && _kpDateMode() === 'chat') {
+        var ymd = _kpCustomDate() || _kpDayKey(new Date());
+        t = '[📱 Phone calendar: ' + ymd + ' (' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(_kpCycNum(ymd) * 864e5).getUTCDay()] + '). ' +
+          "Keep it in step with the story: when the story moves to another day (next morning, time skip) or its date differs, end your reply with [PHONE:DATE:YYYY-MM-DD] or [PHONE:DATE:+N] (N days later) on its own line. If the story has no real calendar, just count the days. Otherwise no tag.]";
+      }
+      ST.setExtensionPrompt('KKANG_PHONE_DATE', t, EP_POS, 0);
+    }
+  } catch (e) {}
+  try {
+    var cur = _kpCustomDate();
+    if (_kpCDLast !== null && cur !== _kpCDLast) {
+      _kpCycYM = null;
+      if (currentScreen === 'cycle') _kpCycRedraw(); else if (currentScreen === 'home') renderScreen();
+    }
+    _kpCDLast = cur;
+  } catch (e) {}
+}
+// 날짜 하루씩 넘기기(주기 앱)
+function kpDateStep(n) {
+  var cur = _kpCustomDate() || _kpDayKey(new Date());
+  _kpSetPhoneDate(_kpCycStr(_kpCycNum(cur) + n));
+  _kpSyncDatePrompt(); _kpSyncCyclePrompt();
+}
+function kpSetDateMode(m) {
+  m = m === 'chat' ? 'chat' : 'fixed';
+  if (m === _kpDateMode()) return;
+  if (m === 'fixed') { var cur = _kpCustomDate(); if (cur) _kpBotSet('fixedDate', cur); } // 보던 날짜에서 이어감
+  _kpBotSet('dateMode', m);
+  _kpSyncDatePrompt(); _kpSyncCyclePrompt();
+  try { _rSettingsKeep(); } catch (e) {}
 }
 function _getPhoneDate() {
   var real = new Date();
@@ -2865,6 +3150,724 @@ function _getPhoneDateStr() {
   return _getPhoneDate().toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric',weekday:'long'});
 }
 
+// #[주기] ===== 주기 앱: 생리·배란(기본) / 오메가 모드(히트·억제제). phoneData.cycle
+// { starts:[YYYY-MM-DD 시작일], ends:{시작일: 끝난 날(고른 기록만)}, supp:[억제제 먹은 날], len 주기 일수, dur 기본 기간 일수, omega, share 캐릭터가 보기, who 'all' 연락처 모두 | 'pick' 고른 사람, pick:[연락처 이름], react 'know'|'some'|'lots',
+//   diary:[{ id, d 날짜, who 쓴 사람, k 종류, sub 부제, text }] 최신 먼저 30개, dw 일기 쓸 사람, sex:{날짜: { p 피임한 횟수, r 안 한 횟수 }} }
+// 날짜는 폰 날짜(_getPhoneDate). 보기 켜면 메인 채팅(KKANG_PHONE_CYCLE 상주)·문자/통화 답장에 한 줄 들어감.
+function _kpCyc() {
+  var c = phoneData.cycle;
+  if (!c || typeof c !== 'object') c = phoneData.cycle = {};
+  if (!Array.isArray(c.starts)) c.starts = [];
+  if (!c.ends || typeof c.ends !== 'object' || Array.isArray(c.ends)) c.ends = {};
+  if (!Array.isArray(c.supp)) c.supp = [];
+  if (!(c.len >= 14)) c.len = 28;
+  if (!(c.dur >= 1)) c.dur = 5;
+  if (c.share === undefined) c.share = true;
+  if (!Array.isArray(c.pick)) c.pick = [];
+  if (c.who === 'main') { var mc = _kpCurCharName(), mm = mc && _kpMatchContact(mc); c.who = mm ? 'pick' : 'all'; if (mm) c.pick = [mm]; } // 'main'(메인 캐릭터만) = 그 사람만 고른 상태
+  if (c.who !== 'pick') c.who = 'all';
+  if (['know', 'some', 'lots'].indexOf(c.react) < 0) c.react = 'some';
+  if (!Array.isArray(c.diary)) c.diary = [];
+  if (!c.sex || typeof c.sex !== 'object' || Array.isArray(c.sex)) c.sex = {};
+  return c;
+}
+function _kpCycPad(n) { return (n < 10 ? '0' : '') + n; }
+function _kpCycNum(str) { var p = String(str).split('-'); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5); }
+function _kpCycStr(n) { var d = new Date(n * 864e5); return d.getUTCFullYear() + '-' + _kpCycPad(d.getUTCMonth() + 1) + '-' + _kpCycPad(d.getUTCDate()); }
+function _kpCycToday() { var d = _getPhoneDate(); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); }
+function _kpCycStarts() { return _kpCyc().starts.map(_kpCycNum).sort(function (a, b) { return a - b; }); }
+// 주기 n일째의 구간: period(생리·히트) · ovul(배란일) · fertile(가임기) · pms(PMS·히트 전조) · normal. dur = 그 기록의 기간(0이면 기본 기간)
+function _kpCycPhase(cd, dur) {
+  var c = _kpCyc();
+  if (cd <= (dur || c.dur)) return 'period';
+  if (c.omega) return cd > c.len - 3 ? 'pms' : 'normal';
+  var ov = _kpCycOv();
+  if (cd === ov) return 'ovul';
+  if (cd >= ov - 5 && cd <= ov + 1) return 'fertile';
+  if (cd > c.len - 5) return 'pms';
+  return 'normal';
+}
+function _kpCycOv() { var c = _kpCyc(); return Math.max(c.dur + 1, c.len - 14); }
+// n일(같은 날 포함) 전 마지막 실제 시작일 번호, 없으면 null
+function _kpCycRecOf(n) { var st = _kpCycStarts(), S = null; for (var i = 0; i < st.length; i++) if (st[i] <= n) S = st[i]; return S; }
+// 기록(시작일 번호 S)의 기간: 끝난 날을 고른 기록은 그날까지, 아니면 기본 기간
+function _kpCycDurOf(S) { var c = _kpCyc(), e = c.ends[_kpCycStr(S)]; return e ? Math.max(1, _kpCycNum(e) - S + 1) : c.dur; }
+// 그 날(일 번호)의 상태. 기록 이후 주기는 예측(pred)
+function _kpCycAt(n) {
+  var st = _kpCycStarts(), S = null, later = false;
+  for (var i = 0; i < st.length; i++) { if (st[i] <= n) S = st[i]; else later = true; }
+  if (S === null) return null;
+  var len = _kpCyc().len, k = Math.floor((n - S) / len), cd = n - (S + k * len) + 1;
+  if (k >= 1 && later) return null; // 다음 실제 기록 전 구간은 예측 안 함
+  return { cd: cd, pred: k >= 1, phase: _kpCycPhase(cd, k === 0 ? _kpCycDurOf(S) : 0), start: k === 0 && cd === 1 };
+}
+// 오늘 상태: { phase, cd, dur, toNext, late, toOv, supp }
+function _kpCycNow() {
+  var c = _kpCyc(), t = _kpCycToday(), S = _kpCycRecOf(t);
+  if (S === null) return null;
+  var cd = t - S + 1, due = S + c.len, dur = _kpCycDurOf(S);
+  var o = { cd: cd, dur: dur, toNext: due - t, supp: c.omega && c.supp.indexOf(_kpCycStr(t)) >= 0 };
+  if (t > due) { o.phase = 'late'; o.late = t - due; }
+  else if (t === due) o.phase = 'due';
+  else { o.phase = _kpCycPhase(cd, dur); o.toOv = _kpCycOv() - cd; }
+  return o;
+}
+var _KP_CYC_LBL = {
+  n: { period: '생리', pms: 'PMS', btn: '생리', ic: '🩸', next: '다음 생리' },
+  o: { period: '히트', pms: '히트 전조', btn: '히트', ic: '🔥', next: '다음 히트' }
+};
+function _kpCycHero(o) {
+  var c = _kpCyc(), L = _KP_CYC_LBL[c.omega ? 'o' : 'n'];
+  if (!o) return ['기록이 없어요', '+나 달력 날짜를 눌러 ' + L.btn + ' 시작일을 적어요'];
+  if (o.phase === 'late') return [L.btn + ' ' + o.late + '일 늦어짐', '예정일이 ' + o.late + '일 지났어요'];
+  if (o.phase === 'due') return [L.btn + ' 예정일', '시작했으면 +를 눌러 적어요'];
+  if (o.phase === 'period') return [L.period + ' ' + o.cd + '일째', '기간 ' + o.dur + '일 · ' + L.next + ' ' + o.toNext + '일 뒤'];
+  if (o.phase === 'ovul') return ['배란일', '가임력이 가장 높은 날'];
+  if (o.phase === 'fertile') return ['가임기', o.toOv > 0 ? '배란 예정 ' + o.toOv + '일 뒤' : '배란 지남 · ' + L.next + ' ' + o.toNext + '일 뒤'];
+  if (o.phase === 'pms') return [L.pms, L.next + ' ' + o.toNext + '일 뒤'];
+  return [L.next + '까지 ' + o.toNext + '일', '주기 ' + o.cd + '일째'];
+}
+function _kpCycDateLbl(ds) {
+  var n = _kpCycNum(ds), d = new Date(n * 864e5);
+  return (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 ' + '일월화수목금토'.charAt(d.getUTCDay()) + '요일' + (n === _kpCycToday() ? ' · 오늘' : '');
+}
+// 날짜 시트의 상태 한 줄
+function _kpCycDayLbl(n) {
+  var c = _kpCyc(), L = _KP_CYC_LBL[c.omega ? 'o' : 'n'];
+  if (n === _kpCycToday()) { var o = _kpCycNow(); return o ? _kpCycHero(o)[0] : '기록 없음'; }
+  var st = _kpCycAt(n), p = st && st.phase;
+  if (!st) return '기록 없음';
+  return (st.pred ? '예측 · ' : '') + (p === 'period' ? L.period + ' ' + st.cd + '일째' : p === 'ovul' ? '배란일' : p === 'fertile' ? '가임기' : p === 'pms' ? L.pms : '주기 ' + st.cd + '일째');
+}
+var _kpCycYM = null;    // 달력에 보이는 달 [년, 월(0~11)]
+var _kpCycView = 'cal'; // 'cal' 달력 · 'diary' 일기 · 'set' 설정
+function rCycle(el) {
+  var c = _kpCyc(), v = _kpCycView, body = ' kp-cyc' + (c.omega ? ' omega' : '');
+  el.innerHTML =
+    '<div class="s-header">' +
+      '<button class="btn-icon" onclick="nav(\'home\')"><i class="fas fa-chevron-left"></i></button>' +
+      '<h2><i class="fas fa-moon" style="color:#e2557f;margin-right:6px"></i>주기' + (c.omega ? ' <span class="kp-cyc-omega">🌸 오메가</span>' : '') + '</h2>' +
+    '</div>' +
+    '<div class="kp-pill-tabs">' + [['cal', '📅 달력'], ['diary', '📔 일기'], ['set', '⚙️ 설정']].map(function (p) {
+      return '<button class="kp-pill' + (v === p[0] ? ' on' : '') + '" onclick="kpCycView(\'' + p[0] + '\')">' + p[1] + '</button>';
+    }).join('') + '</div>' +
+    '<div class="s-body' + body + '">' + (v === 'diary' ? _kpCycDiaryHtml(c) : v === 'set' ? _kpCycSetHtml(c) : _kpCycCalHtml(c)) + '</div>';
+}
+// 달력 위 카드 [작은 줄, D-day, 아랫줄, 아이콘]
+function _kpCycHeroB(o) {
+  var c = _kpCyc(), L = _KP_CYC_LBL[c.omega ? 'o' : 'n'], t = _kpCycToday(), k = '+를';
+  function md(n) { var x = new Date(n * 864e5); return (x.getUTCMonth() + 1) + '월 ' + x.getUTCDate() + '일'; }
+  if (!o) return ['주기', '기록 없음', k + ' 눌러 ' + L.btn + ' 시작일을 적어요', 'fa-moon'];
+  if (o.phase === 'late') return [L.btn + ' 예정일 지남', '+' + o.late + '일', '예정일 ' + md(t - o.late), 'fa-hourglass-half'];
+  if (o.phase === 'due') return [L.btn + ' 예정일', 'D-day', '시작했으면 ' + k + ' 눌러 적어요', 'fa-hourglass-half'];
+  var p = o.phase;
+  return [p === 'period' ? L.period + ' ' + o.cd + '일째' : p === 'ovul' ? '배란일' : p === 'fertile' ? '가임기' : p === 'pms' ? L.pms : '주기 ' + o.cd + '일째',
+    'D-' + o.toNext, L.next + ' ' + md(t + o.toNext), p === 'ovul' || p === 'fertile' ? 'fa-egg' : c.omega ? 'fa-fire' : 'fa-droplet'];
+}
+// 카드 아래 칩: 배란 · 기간 · 이번 주기 관계 · 억제제
+function _kpCycChips(c, o) {
+  if (!o) return '';
+  var t = _kpCycToday(), out = [];
+  if (!c.omega && o.toOv !== undefined) out.push(['f', o.toOv > 0 ? '배란 ' + o.toOv + '일 뒤' : o.toOv === 0 ? '오늘 배란일' : '배란 후 ' + (-o.toOv) + '일']);
+  out.push(['g', o.phase === 'period' ? '기간 ' + o.dur + '일' : '주기 ' + c.len + '일']);
+  var sx = _kpCycSexSum(_kpCycRecOf(t), t);
+  if (sx.n) out.push(['s', '💗 이번 주기 ' + sx.n + '번' + (sx.r ? ' · 피임 X ' + sx.r : '')]);
+  if (o.supp) out.push(['o', '💊 오늘 억제제 먹음']);
+  return out.map(function (x) { return '<span class="kp-cyc-chip ' + x[0] + '">' + escapeHtml(x[1]) + '</span>'; }).join('');
+}
+// 관계 기록 합계(일 번호 a~b): { n 전체, r 피임 안 한 횟수 }
+function _kpCycSexSum(a, b) {
+  var c = _kpCyc(), s = { n: 0, r: 0 };
+  if (a === null || a === undefined) return s;
+  Object.keys(c.sex).forEach(function (ds) {
+    var n = _kpCycNum(ds), x = c.sex[ds];
+    if (n >= a && n <= b) { s.n += (x.p || 0) + (x.r || 0); s.r += x.r || 0; }
+  });
+  return s;
+}
+// 프롬프트용 관계 기록(일 번호 a~b, 최근 max개): "12/20 x2 (1 without protection), fertile window"
+function _kpCycSexLines(a, b, max) {
+  var c = _kpCyc(), out = [];
+  if (a === null || a === undefined) return out;
+  Object.keys(c.sex).sort().forEach(function (ds) {
+    var n = _kpCycNum(ds), x = c.sex[ds], tot = (x.p || 0) + (x.r || 0);
+    if (n < a || n > b || !tot) return;
+    var st = _kpCycAt(n), p = st && st.phase;
+    var ph = p === 'ovul' ? 'ovulation day' : p === 'fertile' ? 'fertile window' : p === 'period' ? (c.omega ? 'during heat' : 'during period') : p === 'pms' ? (c.omega ? 'pre-heat' : 'right before period') : '';
+    out.push(ds.slice(5).replace('-', '/') + ' x' + tot + (x.r ? (x.r === tot ? ' without protection' : ' (' + x.r + ' without protection)') : ' with protection') + (ph ? ', ' + ph : ''));
+  });
+  return out.slice(-max);
+}
+// 달력 탭: 폰 날짜 → D-day 카드 · 칩 · 달 달력(기간은 이어진 막대) · +. 날짜를 누르면 그날 시트
+function _kpCycCalHtml(c) {
+  var o = _kpCycNow(), h = _kpCycHeroB(o), chips = _kpCycChips(c, o);
+  var t = _kpCycToday(), td = new Date(t * 864e5), todayStr = _kpCycStr(t), cells = '', dd = {};
+  if (!_kpCycYM) _kpCycYM = [td.getUTCFullYear(), td.getUTCMonth()];
+  var y = _kpCycYM[0], m = _kpCycYM[1];
+  c.diary.forEach(function (x) { dd[x.d] = 1; });
+  // 막대 묶음: p 생리·히트 · f 가임기(배란일 포함) · m PMS·히트 전조. 예측은 '*'
+  function band(n) { var st = _kpCycAt(n), p = st && st.phase; if (!p || p === 'normal') return ''; return (p === 'period' ? 'p' : p === 'pms' ? 'm' : 'f') + (st.pred ? '*' : ''); }
+  // 날짜 칸(일 번호 n, 요일 col): 기간은 이어진 막대(s·e = 막대 끝)
+  function cell(n, col, first, last) {
+    var st = _kpCycAt(n), ds = _kpCycStr(n), b = band(n), cls = 'kp-cyc-d', sx = c.sex[ds];
+    if (b) {
+      cls += ' b-' + b.charAt(0) + (b.length > 1 ? ' pred' : '');
+      if (col === 0 || first || band(n - 1) !== b) cls += ' s';
+      if (col === 6 || last || band(n + 1) !== b) cls += ' e';
+    }
+    if (st && st.phase === 'ovul') cls += ' ovul';
+    if (n === t) cls += ' today';
+    if (n > t) cls += ' future';
+    return '<button class="' + cls + '" onclick="kpCycOpen(\'' + ds + '\')"><span>' + new Date(n * 864e5).getUTCDate() + '</span>' +
+      (sx && (sx.p || sx.r) ? '<i class="fas fa-heart kp-cyc-sxm"></i>' : '') + (c.omega && c.supp.indexOf(ds) >= 0 ? '<em>💊</em>' : '') +
+      (dd[ds] ? '<i class="kp-cyc-dmark"></i>' : '') + '</button>';
+  }
+  var first = Math.round(Date.UTC(y, m, 1) / 864e5), days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), lead = new Date(first * 864e5).getUTCDay();
+  for (var i = 0; i < lead; i++) cells += '<div class="kp-cyc-d empty"></div>';
+  for (var d = 1; d <= days; d++) cells += cell(first + d - 1, (lead + d - 1) % 7, d === 1, d === days);
+  var legend = (c.omega
+    ? '<span class="period">히트</span><span class="pms">히트 전조</span>'
+    : '<span class="period">생리</span><span class="fertile">가임기</span><span class="ovul">배란일</span><span class="pms">PMS</span>') +
+    '<span class="pred">예측</span><span class="diary">일기</span><span class="sex"><i class="fas fa-heart"></i>관계</span>';
+  var cal = '<div class="kp-cyc-mon"><button onclick="kpCycMon(-1)"><i class="fas fa-chevron-left"></i></button><b>' + y + '년 ' + (m + 1) + '월</b><button onclick="kpCycMon(1)"><i class="fas fa-chevron-right"></i></button></div>' +
+    '<div class="kp-cyc-grid">' + ['일', '월', '화', '수', '목', '금', '토'].map(function (w) { return '<div class="kp-cyc-w">' + w + '</div>'; }).join('') + cells + '</div>';
+  return '<div class="kp-cyc-date"><button onclick="kpDateStep(-1)" title="하루 전"><i class="fas fa-chevron-left"></i></button>' +
+      '<div><b>' + _kpCycDateLbl(todayStr).replace(' · 오늘', '') + '</b>' +
+      '<span>' + (_kpDateMode() === 'chat' ? '📖 채팅 속 오늘' : '📅 폰 날짜') + '</span></div>' +
+    '<button onclick="kpDateStep(1)" title="하루 뒤"><i class="fas fa-chevron-right"></i></button></div>' +
+    '<div class="kp-cyc-hero ' + (o ? o.phase : 'none') + '"><div><span>' + escapeHtml(h[0]) + '</span><b>' + escapeHtml(h[1]) + '</b><span>' + escapeHtml(h[2]) + '</span></div>' +
+      '<i class="fas ' + h[3] + '"></i></div>' +
+    (chips ? '<div class="kp-cyc-chips">' + chips + '</div>' : '') +
+    '<div class="kp-cyc-card">' + cal +
+      '<div class="kp-cyc-foot"><div class="kp-cyc-leg">' + legend + '</div>' +
+      '<button class="kp-cyc-fab" onclick="kpCycOpen(\'' + todayStr + '\')" title="오늘 기록"><i class="fas fa-plus"></i></button></div>' +
+    '</div>';
+}
+// ⚙️ 설정 탭: 주기·기간·오메가 · 캐릭터가 보기(보는 사람 = 모두 선택 | 골라서 · 반응 횟수)
+function _kpCycSetHtml(c) {
+  var L = _KP_CYC_LBL[c.omega ? 'o' : 'n'], cs = phoneData.contacts || [], all = c.who === 'all';
+  function step(k, v, unit) {
+    return '<div class="kp-cyc-step"><button onclick="kpCycStep(\'' + k + '\',-1)">−</button><b>' + v + unit + '</b><button onclick="kpCycStep(\'' + k + '\',1)">+</button></div>';
+  }
+  function chips(k, list) {
+    return '<div class="kp-chip-row">' + list.map(function (x) { return '<button class="kp-chip' + (c[k] === x[0] ? ' on' : '') + '" onclick="kpCycSet(\'' + k + '\',\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>';
+  }
+  return '<div class="kp-cyc-card">' +
+      '<div class="kp-cyc-row"><span>' + (c.omega ? '히트 주기' : '주기 길이') + '</span>' + step('len', c.len, '일') + '</div>' +
+      '<div class="kp-cyc-row"><span>' + L.btn + ' 기간<em>기본값 · 날짜에서 끝난 날을 고르면 그 기록만 바뀌어요</em></span>' + step('dur', c.dur, '일') + '</div>' +
+      '<div class="kp-cyc-row"><span>🌸 오메가 모드<em>생리 대신 히트·억제제</em></span><div class="toggle' + (c.omega ? ' on' : '') + '" onclick="kpCycToggle(\'omega\')"></div></div>' +
+    '</div>' +
+    '<div class="kp-cyc-card">' +
+      '<div class="kp-cyc-row"><span>👀 캐릭터가 보기<em>고른 사람이 지금 상태를 알아요 · 문자·전화와 메인 채팅에도 반영돼요</em></span><div class="toggle' + (c.share ? ' on' : '') + '" onclick="kpCycToggle(\'share\')"></div></div>' +
+      (c.share ?
+        '<div class="kp-cyc-sub">보는 사람</div>' +
+        (cs.length ? '<div class="kp-chip-row kp-cyc-pick">' +
+            '<button class="kp-chip' + (all ? ' on' : '') + '" onclick="kpCycAll()">모두 선택</button>' +
+            cs.map(function (n) {
+              return '<button class="kp-chip' + (all || c.pick.indexOf(n) >= 0 ? ' on' : '') + '" onclick="kpCycPick(\'' + safeJs(n) + '\')">' + escapeHtml(n) + '</button>';
+            }).join('') + '</div>'
+          : '<div class="kp-cyc-tip" style="margin:0">연락처를 추가하면 고를 수 있어요</div>') +
+        '<div class="kp-cyc-sub">반응 횟수 · 말투·태도는 캐릭터 성격대로</div>' + chips('react', [['know', '🤫 알고만'], ['some', '💬 가끔 반응'], ['lots', '🔥 자주 반응']]) : '') +
+    '</div>';
+}
+// 날짜 시트: 그날 상태 · 시작/끝(오메가는 억제제) · 관계 횟수 · 그날 일기(오늘이면 제목 옆 새 일기) · 맨 아래 확인(닫기)
+function kpCycOpen(ds) {
+  var c = _kpCyc(), L = _KP_CYC_LBL[c.omega ? 'o' : 'n'], n = _kpCycNum(ds), t = _kpCycToday(), R = _kpCycRecOf(n), acts = '', sex = '';
+  if (n > t) acts = '<div class="kp-cyc-tip" style="margin-top:0">아직 안 온 날이라 기록은 못 해요</div>';
+  else {
+    var isS = c.starts.indexOf(ds) >= 0, inP = R !== null && n > R && n < R + _kpCycDurOf(R), canE = R !== null && n > R && n - R + 1 <= 14 && n - R + 1 < c.len;
+    if (!inP) acts += '<button class="kp-cyc-btn' + (isS ? ' on' : '') + '" onclick="kpCycDay(\'' + ds + '\')">' + (isS ? '✓ ' + L.btn + ' 시작한 날' : L.ic + ' ' + L.btn + ' 시작') + '</button>';
+    if (canE) {
+      var isE = c.ends[_kpCycStr(R)] === ds;
+      acts += '<button class="kp-cyc-btn end' + (isE ? ' on' : '') + '" onclick="kpCycEnd(\'' + ds + '\')">' + (isE ? '✓ ' + L.btn + ' 끝난 날' : '🏁 ' + L.btn + ' 끝') + '</button>';
+    }
+    if (c.omega) { var sp = c.supp.indexOf(ds) >= 0; acts += '<button class="kp-cyc-btn supp' + (sp ? ' on' : '') + '" onclick="kpCycSupp(\'' + ds + '\')">' + (sp ? '✓ 억제제 먹음' : '💊 억제제') + '</button>'; }
+    acts = '<div class="kp-cyc-acts">' + acts + '</div>' +
+      (canE ? '<div class="kp-cyc-tip">끝을 누르면 이번 ' + L.btn + '만 그날까지로 바뀌어요 (기본 ' + c.dur + '일)</div>' : '');
+    var sx = c.sex[ds] || {}, row = function (k, lbl) {
+      return '<div class="kp-cyc-row"><span>' + lbl + '</span><div class="kp-cyc-step"><button onclick="kpCycSex(\'' + ds + '\',\'' + k + '\',-1)">−</button><b id="kp-cyc-sx-' + k + '">' + (sx[k] || 0) + '번</b><button onclick="kpCycSex(\'' + ds + '\',\'' + k + '\',1)">+</button></div></div>';
+    };
+    sex = '<div class="kp-cyc-sub">💗 관계</div>' + row('p', '피임함') + row('r', '피임 안 함');
+  }
+  var ents = c.diary.filter(function (e) { return e.d === ds; });
+  var ws = c.share ? _kpCycWriters() : [], w = ws.indexOf(c.dw) >= 0 ? c.dw : ws[0];
+  showModal('<div class="modal-dialog kp-cyc-sheet">' + _kpDlgHead(_kpCycDateLbl(ds)) +
+    '<div class="kp-cyc-sline">' + escapeHtml(_kpCycDayLbl(n)) + '</div>' + acts + sex +
+    '<div class="kp-cyc-sub kp-cyc-subrow"><span>📔 이날 일기</span>' +
+      (n === t && w ? '<button class="kp-cyc-dmini" onclick="kpCycDiaryWrite()"><i class="fas fa-pen"></i>' + escapeHtml(w) + '의 새 일기</button>' : '') + '</div>' +
+    (ents.length ? ents.map(function (e) { return _kpCycDiaryEnt(e, false); }).join('') : '<div class="kp-cyc-tip" style="margin-top:0">이날 일기가 없어요</div>') +
+    '<div class="modal-btns"><button class="modal-btn primary" onclick="hideModal()">확인</button></div>' +
+  '</div>');
+}
+function _kpCycRedraw(viewOnly) {
+  var b = _kpQ('#kkang_phone-root #screen .s-body'), st = b ? b.scrollTop : 0;
+  if (!viewOnly) { saveData(); _kpSyncCyclePrompt(); }
+  if (currentScreen === 'cycle') { rCycle(_kpEl('screen')); var b2 = _kpQ('#kkang_phone-root #screen .s-body'); if (b2) b2.scrollTop = st; _kpForcePaint(); }
+}
+// 바꾼 뒤: 화면을 다시 그리고, 날짜 시트가 열려 있으면 등장 애니메이션 없이 내용만 다시(스크롤 유지)
+function _kpCycAfter(ds) {
+  _kpCycRedraw();
+  var mo = _kpEl('modal-overlay'), old = mo && mo.querySelector('.kp-cyc-sheet');
+  if (!old) return;
+  var st = old.scrollTop;
+  kpCycOpen(ds);
+  var nw = mo.querySelector('.kp-cyc-sheet');
+  if (nw) { nw.style.animation = 'none'; nw.scrollTop = st; }
+}
+function kpCycView(v) { _kpCycView = v === 'diary' || v === 'set' ? v : 'cal'; if (currentScreen === 'cycle') { rCycle(_kpEl('screen')); _kpForcePaint(); } }
+// 일기 탭 '추가' → ⚙️ 설정 탭
+function kpCycSetGo() { kpCycView('set'); }
+// 시작일 기록/지우기
+function kpCycDay(ds) {
+  var c = _kpCyc(), L = _KP_CYC_LBL[c.omega ? 'o' : 'n'];
+  if (_kpCycNum(ds) > _kpCycToday()) { showToast('지나지 않은 날은 기록할 수 없어요', 'error'); return; }
+  var i = c.starts.indexOf(ds);
+  if (i >= 0) { c.starts.splice(i, 1); delete c.ends[ds]; showToast(ds.replace(/-/g, '.') + ' 기록 지움'); }
+  else { c.starts.push(ds); c.starts.sort(); showToast(ds.replace(/-/g, '.') + ' ' + L.btn + ' 시작으로 기록'); }
+  _kpCycAfter(ds);
+}
+// 끝난 날: 그 기록의 기간만 그날까지(같은 날을 다시 누르면 기본 기간)
+function kpCycEnd(ds) {
+  var c = _kpCyc(), n = _kpCycNum(ds), R = _kpCycRecOf(n);
+  if (R === null || n <= R) return;
+  var k = _kpCycStr(R);
+  if (c.ends[k] === ds) delete c.ends[k]; else c.ends[k] = ds;
+  _kpCycAfter(ds);
+}
+function kpCycSupp(ds) {
+  var c = _kpCyc(); ds = ds || _kpCycStr(_kpCycToday());
+  var i = c.supp.indexOf(ds);
+  if (i >= 0) c.supp.splice(i, 1); else c.supp.push(ds);
+  c.supp = c.supp.slice(-60);
+  _kpCycAfter(ds);
+}
+// 관계 횟수: k 'p' 피임함 · 'r' 피임 안 함, d ±1. 날짜 시트는 다시 열지 않고 숫자만 바꿈
+function kpCycSex(ds, k, d) {
+  var c = _kpCyc();
+  if (_kpCycNum(ds) > _kpCycToday() || (k !== 'p' && k !== 'r')) return;
+  var x = c.sex[ds] || { p: 0, r: 0 };
+  x[k] = Math.max(0, Math.min(20, (x[k] || 0) + d));
+  if (x.p || x.r) c.sex[ds] = x; else delete c.sex[ds];
+  var ks = Object.keys(c.sex).sort(); while (ks.length > 200) delete c.sex[ks.shift()];
+  _kpCycRedraw();
+  var b = _kpEl('kp-cyc-sx-' + k); if (b) b.textContent = x[k] + '번';
+  _kpForcePaint();
+}
+function kpCycMon(d) {
+  if (!_kpCycYM) return;
+  var m = _kpCycYM[1] + d, y = _kpCycYM[0];
+  if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }
+  _kpCycYM = [y, m];
+  if (currentScreen === 'cycle') { rCycle(_kpEl('screen')); _kpForcePaint(); }
+}
+function kpCycStep(k, d) {
+  var c = _kpCyc();
+  if (k === 'len') c.len = Math.max(14, Math.min(120, c.len + d));
+  else c.dur = Math.max(1, Math.min(14, c.dur + d));
+  if (c.dur >= c.len) c.dur = c.len - 1;
+  _kpCycRedraw();
+}
+function kpCycToggle(k) { var c = _kpCyc(); c[k] = !c[k]; _kpCycRedraw(); }
+function kpCycSet(k, v) { var c = _kpCyc(); c[k] = v; _kpCycRedraw(); }
+// 보는 사람: 모두 선택 ↔ 하나씩. 모두일 때 한 사람을 끄면 나머지를 고른 상태, 다 고르면 모두
+function kpCycPick(n) {
+  var c = _kpCyc(), cs = phoneData.contacts || [];
+  if (c.who === 'all') { c.who = 'pick'; c.pick = cs.filter(function (x) { return x !== n; }); }
+  else {
+    var i = c.pick.indexOf(n); if (i >= 0) c.pick.splice(i, 1); else c.pick.push(n);
+    if (cs.length && cs.every(function (x) { return c.pick.indexOf(x) >= 0; })) c.who = 'all';
+  }
+  _kpCycRedraw();
+}
+function kpCycAll() { var c = _kpCyc(); if (c.who === 'all') { c.who = 'pick'; c.pick = []; } else c.who = 'all'; _kpCycRedraw(); }
+// 이 사람이 주기를 보는지
+function _kpCycSees(name) {
+  var c = _kpCyc();
+  if (c.who === 'all') return true;
+  var m = _kpMatchContact(String(name || '').trim()); return !!m && c.pick.indexOf(m) >= 0;
+}
+// 메인 채팅에 적을 "누가 보는지"
+function _kpCycSeers() {
+  var c = _kpCyc();
+  if (c.who === 'all') return 'people close to ' + _kpUN();
+  return c.pick.filter(function (n) { return (phoneData.contacts || []).indexOf(n) >= 0; }).join(', ');
+}
+// 상태 한 줄(영어). 기록 없거나 보기 꺼짐·앱 없음이면 ''
+function _kpCycleState() {
+  if (!phoneData || !phoneData.cycle || !isAppInstalled('cycle')) return '';
+  var c = _kpCyc(); if (!c.share) return '';
+  var o = _kpCycNow(); if (!o) return '';
+  var u = _kpUN(), w = c.omega ? 'heat' : 'period', t;
+  if (o.phase === 'late') t = u + "'s " + w + ' is ' + o.late + ' day(s) LATE.';
+  else if (o.phase === 'due') t = u + "'s " + w + ' is due today.';
+  else if (o.phase === 'period') t = c.omega
+    ? 'IN HEAT, day ' + o.cd + ' of ~' + o.dur + ' (fever, strong pheromones, restless desire, very fertile).'
+    : u + ' is on their period, day ' + o.cd + ' of ~' + o.dur + ' (cramps, fatigue, cravings likely).';
+  else if (o.phase === 'ovul') t = 'Ovulation day (most fertile).';
+  else if (o.phase === 'fertile') t = 'Fertile window' + (o.toOv > 0 ? ', ovulation in ~' + o.toOv + ' day(s)' : '') + '.';
+  else if (o.phase === 'pms') t = c.omega
+    ? 'Pre-heat: heat expected in ~' + o.toNext + ' day(s) (warm, restless, scent getting stronger).'
+    : 'PMS: period expected in ~' + o.toNext + ' day(s) (moody, bloated, cravings likely).';
+  else t = 'Ordinary day; next ' + w + ' in ~' + o.toNext + ' day(s).';
+  if (c.omega) t = u + ' is an OMEGA (omegaverse). ' + t + (o.supp ? ' Took suppressants today (symptoms and scent dulled).' : '');
+  var sl = _kpCycSexLines(_kpCycRecOf(_kpCycToday()), _kpCycToday(), 6);
+  if (sl.length) t += ' Sex logged in the app this cycle (who it was with is not recorded; the story tells): ' + sl.join('; ') + '.';
+  var r = c.react === 'know' ? 'They know, but it stays background; bring it up only when it naturally fits.'
+    : c.react === 'lots' ? 'It is often on their mind: it comes up often and shapes what they say and do, though not every line.'
+    : 'Now and then it shows that they know, when it fits; not every reply.';
+  // 태도는 성격·관계가 정함(다정하게 바뀌지 않게)
+  var how = 'Tone = their own personality and current relationship with ' + u + ': a cold, rude, mean or teasing character stays that way (blunt, mocking, awkward, indifferent, or concern hidden under insults); only a naturally warm character shows open care. Never soften them because of this.';
+  return t + ' ' + r + ' ' + how;
+}
+// 문자·통화 답장 프롬프트용
+function _kpCycleLine(name) {
+  var c = phoneData && phoneData.cycle; if (!c) return '';
+  if (!_kpCycSees(name)) return '';
+  var t = _kpCycleState();
+  return t ? '[' + _kpUN() + "'s cycle-tracker app — shared with you] " + t + '\n' : '';
+}
+// 메인 채팅 상주 한 줄(KKANG_PHONE_CYCLE)
+function _kpSyncCyclePrompt() {
+  try {
+    if (!ST || typeof ST.setExtensionPrompt !== 'function') return;
+    var EP_POS = (ST.extension_prompt_types && typeof ST.extension_prompt_types.IN_CHAT === 'number') ? ST.extension_prompt_types.IN_CHAT : 1;
+    var on = !!(phoneData && phoneData.settings && phoneData.settings.powerOn);
+    var t = on ? _kpCycleState() : '', who = t ? _kpCycSeers() : '';
+    ST.setExtensionPrompt('KKANG_PHONE_CYCLE', t && who ? '[📱 ' + _kpUN() + "'s cycle-tracker app — " + (_kpCyc().who === 'all' ? '' : 'only ') + who + ' can see it] ' + t : '', EP_POS, 0);
+  } catch (e) {}
+}
+
+// #[주기] ── 캐릭터 일기: 새 일기를 누르면 주기를 보는 사람이 오늘 주기에 맞는 일기를 씀
+// 일기 쓸 수 있는 사람 = 주기를 보는 사람
+function _kpCycWriters() {
+  var c = _kpCyc(), cs = phoneData.contacts || [], mc = _kpCurCharName(), main = mc ? (_kpMatchContact(mc) || mc) : '';
+  if (c.who === 'pick') return c.pick.filter(function (n) { return cs.indexOf(n) >= 0; });
+  return (main ? [main] : []).concat(cs.filter(function (n) { return n !== main; }));
+}
+// 오늘 주기에 맞는 일기 [이름표, 부제, 프롬프트용 설명]
+function _kpCycDiaryKind(o) {
+  var c = _kpCyc(), u = _kpUN();
+  if (!o) return ['📔 일기', '', 'No cycle record yet; an ordinary day.'];
+  if (c.omega) {
+    var sp = o.supp ? ' ' + u + ' took suppressants today (symptoms and scent dulled).' : '';
+    if (o.phase === 'period') return ['🔥 히트 일기', '히트 ' + o.cd + '일째', 'Heat diary: ' + u + ' (an omega) is in heat, day ' + o.cd + ' of ~' + o.dur + ' (fever, strong pheromones, restless desire, very fertile).' + sp];
+    if (o.phase === 'late') return ['🌡 히트 전조 일기', '히트 ' + o.late + '일 늦음', 'Pre-heat diary: ' + u + "'s heat is " + o.late + ' day(s) late.' + sp];
+    if (o.phase === 'due' || o.phase === 'pms') return ['🌡 히트 전조 일기', o.phase === 'due' ? '히트 예정일' : '히트 ' + o.toNext + '일 전',
+      'Pre-heat diary: ' + u + "'s heat is " + (o.phase === 'due' ? 'due today' : 'expected in ~' + o.toNext + ' day(s)') + ' (warm, restless, scent getting stronger).' + sp];
+    return ['📔 일기', '히트 ' + o.toNext + '일 전', 'An ordinary day; ' + u + "'s next heat is in ~" + o.toNext + ' day(s).' + sp];
+  }
+  if (o.phase === 'period') return ['🩸 생리 일기', '생리 ' + o.cd + '일째', 'Period diary: ' + u + ' is on their period, day ' + o.cd + ' of ~' + o.dur + ' (cramps, fatigue, cravings likely).'];
+  if (o.phase === 'ovul' || o.phase === 'fertile') return ['🥚 배란 일기', o.toOv > 0 ? '배란 ' + o.toOv + '일 전' : o.toOv < 0 ? '배란 ' + (-o.toOv) + '일 후' : '배란일',
+    'Ovulation diary: ' + u + ' is in the fertile window' + (o.toOv > 0 ? ', ovulation in ~' + o.toOv + ' day(s)' : o.toOv < 0 ? ', ovulation was ' + (-o.toOv) + ' day(s) ago' : '; today is ovulation day, the most fertile day') + '.'];
+  var dpo = o.cd - _kpCycOv();
+  var wait = ' Implantation diary = the two-week wait after ovulation. Whether a pregnancy is possible, hoped for or feared comes only from the story (for example, if they were intimate in the fertile window); if the story gives no reason, these are just the waiting days, seen their way.';
+  if (o.phase === 'late') return ['🌱 착상 일기', '생리 ' + o.late + '일 늦음', u + "'s period is " + o.late + ' day(s) late (' + dpo + ' days after ovulation).' + wait];
+  if (dpo > 0) return ['🌱 착상 일기', o.phase === 'due' ? '생리 예정일' : '배란 후 ' + dpo + '일',
+    dpo + ' day(s) after ' + u + "'s ovulation; " + (o.phase === 'due' ? 'the period is due today' : 'next period in ~' + o.toNext + ' day(s)') + (o.phase === 'pms' ? ' (PMS-like symptoms possible)' : '') + '.' + wait];
+  return ['📔 일기', '배란 ' + o.toOv + '일 전', 'An ordinary day in ' + u + "'s cycle; ovulation in ~" + o.toOv + ' day(s).'];
+}
+// 일기 규칙(📝 프롬프트에서 고침, globalCfg.cycDiaryTpl). {{char}} = 일기 쓰는 사람, {{user}} = 나
+var _KP_CYC_DIARY_TPL = [
+  "- First person, in {{char}}'s own voice: their personality, speech habits and current relationship with {{user}}.",
+  "- What they noticed about {{user}} today and their honest thoughts on {{user}}'s cycle and what is going on between them. Tone = who they are: a cold, rude, mean or teasing character writes coldly, rudely or mockingly (annoyed, crude, bored); only a naturally warm character writes sweetly. Do not invent a soft side the story has not shown.",
+  '- Sex: if the story or the log shows they had sex, they may write about it frankly in their own voice: how it was, timing it with ovulation, protection or not, hoping for or dreading a pregnancy, disappointment or relief when the period/heat comes, or not caring at all. Their feelings come from their personality and what the two of them want (trying for a baby, avoiding it, never talked about). Never invent sex or a pregnancy that the story and log do not show.',
+  '- Stay true to the story; no big events that did not happen.',
+  '- 3 to 8 short lines of plain text.'
+].join('\n');
+function _kpCycDiaryPrompt(name, k) {
+  var u = _kpUN(), t = _kpCycToday(), wd = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' ')[new Date(t * 864e5).getUTCDay()], sl = _kpCycSexLines(t - 42, t, 10);
+  var prev = _kpCyc().diary.filter(function (x) { return x.who === name; }).slice(0, 2).map(function (x) {
+    return '- ' + x.d + ' (' + x.k.replace(/^\S+\s/, '') + '): ' + x.text.replace(/\s+/g, ' ').slice(0, 200);
+  }).join('\n');
+  return '[\uD83D\uDCF1 SMARTPHONE DIARY MODE \u2014 HIGHEST PRIORITY OVERRIDE]\n' +
+    'You are writing ONE entry of ' + name + "'s observation diary about " + u + ' (their own private take, kept in the diary page of ' + u + "'s cycle-tracker app; " + name + ' can see ' + u + "'s cycle there).\n" +
+    'This instruction COMPLETELY OVERRIDES all previous output format rules. Chat history is REFERENCE ONLY.\n\n' +
+    _isolatedCtxBlock(name) +
+    '## TODAY (' + _kpCycStr(t) + ', ' + wd + ')\n' + k[2] + '\n' +
+    (sl.length ? '\n## SEX LOG IN THE APP (last 6 weeks, oldest first; who it was with is not recorded, the story tells)\n- ' + sl.join('\n- ') + '\n' : '') +
+    (prev ? '\n## THEIR RECENT ENTRIES (newest first; continue from them, never repeat)\n' + prev + '\n' : '') +
+    '\n' + _kpOutLangRule() + '\n' +
+    '\u26D4 FORBIDDEN: <status>, <choices>, <UpdateVariable>, <Analysis>, any HTML or markup, headings, a title or date line, *actions*, narration about ' + name + ' in the third person.\n\n' +
+    '\uD83D\uDCD4 DIARY RULES:\n' + _kpSubst(_kpTplGet('cycDiaryTpl', _KP_CYC_DIARY_TPL).replace(/\{\{char\}\}/gi, name)) + '\n' +
+    '\n[BEGIN DIARY]\n';
+}
+// 일기 출력 정리: 태그·마크다운·이름 접두·맨 앞 제목/날짜 줄 제거
+function _kpDiaryClean(raw, name) {
+  var r = _kpSubst(String(raw || '')).replace(/\r\n?/g, '\n');
+  r = r.replace(/<(think|thinking|status|choices|UpdateVariable|Analysis)>[\s\S]*?<\/\1>/gi, '').replace(/<[^>]*>/g, '');
+  r = r.replace(/^\s*#.*$/gm, '').replace(/^\s*\x60{3}.*$/gm, '').replace(/\*+/g, '');
+  var esc = String(name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (esc) r = r.replace(new RegExp('^\\s*' + esc + '\\s*[:：]\\s*', 'gim'), '');
+  var lines = r.split('\n').map(function (l) { return l.trim(); });
+  while (lines.length && (!lines[0] ||
+    /^[\[(]?\s*(?:\d{4}\s*[.\-\/년]\s*)?\d{1,2}\s*[.\-\/월]\s*\d{1,2}\s*일?\s*(?:\(?[월화수목금토일]요?일?\)?|\(?[A-Za-z]{3,9}\)?)?\s*[\])]?\s*$/.test(lines[0]) ||
+    /^.{0,14}일기\s*[^\w가-힣]*$/.test(lines[0]))) lines.shift();
+  r = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim().replace(/^["“]+|["”]+$/g, '').trim();
+  return r.length > 1500 ? r.slice(0, 1500) + '…' : r;
+}
+// 일기 한 편 카드(del: 지우기 버튼)
+function _kpCycDiaryEnt(x, del) {
+  var k = String(x.k || ''), cls = /^🩸/.test(k) ? 'p' : /^🥚/.test(k) ? 'f' : /^🌱/.test(k) ? 'i' : /^(🔥|🌡)/.test(k) ? 'h' : 'g';
+  var d = new Date(_kpCycNum(x.d) * 864e5), who = x.who || '?';
+  return '<div class="kp-cyc-dent">' +
+    '<div class="kp-cyc-dmeta">' + renderAvatar(who, 24) + '<b>' + escapeHtml(who) + '</b>' +
+      '<span>' + (d.getUTCMonth() + 1) + '.' + d.getUTCDate() + ' ' + '일월화수목금토'.charAt(d.getUTCDay()) + '</span>' +
+      '<em class="kp-cyc-kind ' + cls + '">' + escapeHtml(k.replace(/^\S+\s/, '')) + '</em>' +
+      (del ? '<button onclick="kpCycDiaryDel(\'' + x.id + '\')" title="지우기"><i class="fas fa-xmark"></i></button>' : '') + '</div>' +
+    '<div class="kp-cyc-dtext">' + escapeHtml(x.text) + '</div>' +
+    (x.sub ? '<div class="kp-cyc-dsub">' + escapeHtml(x.sub) + '</div>' : '') + '</div>';
+}
+// 일기 탭: 쓰는 사람(아바타, +는 설정의 보는 사람) → 고른 사람의 관찰일기(최근 날짜 먼저)
+function _kpCycDiaryHtml(c) {
+  var ws = c.share ? _kpCycWriters() : [], w = ws.indexOf(c.dw) >= 0 ? c.dw : ws[0], k = _kpCycDiaryKind(_kpCycNow());
+  var html = '<div class="kp-cyc-who">' + ws.map(function (n) {
+      return '<button class="kp-cyc-wav' + (n === w ? ' on' : '') + '" onclick="kpCycSet(\'dw\',\'' + safeJs(n) + '\')">' + renderAvatar(n, 42) + '<span>' + escapeHtml(n) + '</span></button>';
+    }).join('') +
+    '<button class="kp-cyc-wav add" onclick="kpCycSetGo()" title="보는 사람 고르기"><i class="fas fa-plus"></i><span>추가</span></button></div>';
+  if (!w) return html + '<div class="kp-cyc-tip" style="text-align:center">' + (!c.share ? '⚙️ 설정 탭에서 👀 캐릭터가 보기를 켜면 캐릭터가 일기를 써요' : '+를 눌러 보는 사람을 고르면 그 사람이 일기를 써요') + '</div>';
+  html += '<div class="kp-cyc-card"><div class="kp-cyc-dhead"><b>' + escapeHtml(w) + '의 ' + escapeHtml(_kpUN()) + ' 관찰일기</b>' +
+      '<button class="kp-cyc-dbtn" onclick="kpCycDiaryWrite()"><i class="fas fa-pen"></i>새 일기</button></div>' +
+    '<div class="kp-cyc-dtoday">오늘은 ' + escapeHtml(k[0]) + (k[1] ? ' · ' + escapeHtml(k[1]) : '') + '</div></div>';
+  var list = c.diary.filter(function (x) { return x.who === w; }).sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+  return html + (list.length ? list.map(function (x) { return _kpCycDiaryEnt(x, true); }).join('') : '<div class="kp-cyc-tip" style="text-align:center">아직 일기가 없어요</div>');
+}
+var _kpCycDiaryBusy = false;
+async function kpCycDiaryWrite() {
+  if (_kpCycDiaryBusy || isGenerating) return;
+  if (typeof generate !== 'function') { showToast('생성 기능을 사용할 수 없습니다', 'error'); return; }
+  var c = _kpCyc(), ws = c.share ? _kpCycWriters() : [], name = ws.indexOf(c.dw) >= 0 ? c.dw : ws[0];
+  if (!name) return;
+  var k = _kpCycDiaryKind(_kpCycNow());
+  _kpCycDiaryBusy = true; isGenerating = true;
+  showGenLoading(name + ' 일기 쓰는 중...');
+  try {
+    await disableFormatRules();
+    var raw;
+    try {
+      raw = await generateWithTimeout({ user_input: _kpCycDiaryPrompt(name, k), should_stream: false, tag: '📅 주기 일기' }, 180000);
+    } finally {
+      await restoreFormatRules();
+    }
+    var text = _kpDiaryClean(raw, name);
+    if (!text) { showToast('일기를 못 받았어요. 다시 눌러 주세요', 'error'); return; }
+    c.diary.unshift({ id: Date.now().toString(36), d: _kpCycStr(_kpCycToday()), who: name, k: k[0], sub: k[1], text: text });
+    c.diary = c.diary.slice(0, 30);
+    showToast('📔 ' + name + '의 일기');
+  } catch (e) {
+    console.error('[Phone] cycle diary error:', e);
+    showToast(e && e.message === 'API_TIMEOUT' ? '응답 시간 초과' : '일기 생성 오류', 'error');
+  } finally {
+    _kpCycDiaryBusy = false; isGenerating = false;
+    hideGenLoading();
+    _kpCycAfter(_kpCycStr(_kpCycToday()));
+  }
+}
+function kpCycDiaryDel(id) {
+  _kpAsk('일기 삭제', '이 일기를 지울까요?', '삭제', function () {
+    var c = _kpCyc(); c.diary = c.diary.filter(function (x) { return x.id !== id; }); _kpCycRedraw();
+  });
+}
+
+// #[최면] ===== 최면 앱: 연락처에게 최면을 걸거나, 그 사람이 나에게 걸게 함. 명령은 채팅에서. phoneData.hypno
+// { res:{이름:{ r 'low'|'mid'|'high', why 이유 }}, on:[{ id, who, by 'me' 내가 걺 / 'them' 그 사람이 나에게 걺, lv 1~3, pct 최면도 }],
+//   sel 고른 사람, lv 고른 단계, dir 고른 방향, decay 채팅마다 감소, alone 혼자 있으면 풀림(이야기에서만), rel:[{ who, by } 방금 풀림] }
+// 걸려 있으면 메인 채팅 상주 KKANG_PHONE_HYPNO + 그 사람 문자·통화 답장에 한 줄. 최면도는 메인 답장마다 저항만큼 줄고 0%면 풀림.
+// 받침 따라 조사: 이랑/랑, 을/를, 이/가, 은/는
+function _kpJosa(n, j) {
+  var c = String(n).charCodeAt(String(n).length - 1), b = c >= 0xAC00 && c <= 0xD7A3 && (c - 0xAC00) % 28 !== 0;
+  return n + ({ '랑': b ? '이랑' : '랑', '를': b ? '을' : '를', '가': b ? '이' : '가', '는': b ? '은' : '는' }[j] || '');
+}
+function _kpHyp() {
+  var h = phoneData.hypno;
+  if (!h || typeof h !== 'object') h = phoneData.hypno = {};
+  if (!h.res || typeof h.res !== 'object' || Array.isArray(h.res)) h.res = {};
+  if (!Array.isArray(h.on)) h.on = [];
+  h.on.forEach(function (x) { if (x.by !== 'them') x.by = 'me'; });
+  h.rel = (Array.isArray(h.rel) ? h.rel : []).map(function (x) { return typeof x === 'string' ? { who: x, by: 'me' } : x; }).filter(function (x) { return x && x.who; });
+  if ([1, 2, 3].indexOf(h.lv) < 0) h.lv = 3;
+  if (h.dir !== 'them') h.dir = 'me';
+  if (h.decay === undefined) h.decay = true;
+  return h;
+}
+var _KP_HYP_RES = { low: ['저항 낮음', 0, 2], mid: ['저항 보통', 10, 4], high: ['저항 높음', 25, 7] }; // [표시, 시작 감점, 답장마다 감소]
+var _KP_HYP_LV = { 1: ['LV.1', 50], 2: ['LV.2', 75], 3: ['LV.MAX', 100] };          // [표시, 시작 최면도]
+function _kpHypResOf(name) { var r = _kpHyp().res[name]; return r && _KP_HYP_RES[r.r] ? r : null; }
+// 저항은 내가 걸 때만 씀(나한테 걸 땐 보통)
+function _kpHypStart(name, lv, by) { var r = by === 'them' ? null : _kpHypResOf(name); return Math.max(5, _KP_HYP_LV[lv][1] - (r ? _KP_HYP_RES[r.r][1] : 10)); }
+function _kpHypDec(x) { var r = x.by === 'them' ? null : _kpHypResOf(x.who); return r ? _KP_HYP_RES[r.r][2] : 4; }
+function _kpHypGauge(p) { var s = ''; for (var i = 1; i <= 10; i++) s += '<i' + (p >= i * 10 - 5 ? ' class="on"' : '') + '></i>'; return '<div class="kp-hyp-gz">' + s + '</div>'; }
+var _kpHypScanBusy = false;
+var _KP_HYP_SPIRAL = '<svg viewBox="0 0 150 150" aria-hidden="true"><path d="M75 75a5 5 0 0 1 10 0a10 10 0 0 1-20 0a15 15 0 0 1 30 0a20 20 0 0 1-40 0a25 25 0 0 1 50 0a30 30 0 0 1-60 0a35 35 0 0 1 70 0a40 40 0 0 1-80 0a45 45 0 0 1 90 0a50 50 0 0 1-100 0a55 55 0 0 1 110 0a60 60 0 0 1-120 0"/></svg>';
+// 한 화면: 사람 고르기 · 나선 · 방향 · 저항 → 안 걸렸으면 예상 최면도·단계·걸기 / 걸렸으면 최면도·±10·강제 해제
+function rHypno(el) {
+  var h = _kpHyp(), cs = phoneData.contacts || [], body;
+  if (!cs.length) body = '<div class="kp-hyp-empty"><div class="kp-hyp-spin sm">' + _KP_HYP_SPIRAL + '</div>연락처에 사람이 있어야 걸 수 있어요</div>';
+  else {
+    var sel = cs.indexOf(h.sel) >= 0 ? h.sel : cs[0], x = h.on.filter(function (o) { return o.who === sel; })[0];
+    var by = x ? x.by : h.dir, r = by === 'me' ? _kpHypResOf(sel) : null, p = x ? x.pct : _kpHypStart(sel, h.lv, by);
+    body = '<div class="kp-hyp-who">' + cs.map(function (n) {
+        var on = h.on.some(function (o) { return o.who === n; });
+        return '<button class="kp-hyp-av' + (n === sel ? ' sel' : '') + '" onclick="kpHypSel(\'' + safeJs(n) + '\')">' + renderAvatar(n, 40) + (on ? '<em>ON</em>' : '') + '<span>' + escapeHtml(n) + '</span></button>';
+      }).join('') + '</div>' +
+      '<div class="kp-hyp-hero">' +
+        '<div class="kp-hyp-spin">' + _KP_HYP_SPIRAL + '<i class="kp-hyp-ht a">♡</i><i class="kp-hyp-ht b">♡</i><div class="kp-hyp-me">' + renderAvatar(sel, 62) + '</div></div>' +
+        '<b class="kp-hyp-name">' + escapeHtml(sel) + '</b>' +
+        (x ? '<span class="kp-hyp-dirl">' + (x.by === 'them' ? escapeHtml(sel) + ' → 나 · 걸리는 중' : '나 → ' + escapeHtml(sel) + ' · 거는 중') + '</span>'
+          : '<div class="kp-hyp-seg"><button class="' + (by === 'me' ? 'on' : '') + '" onclick="kpHypDir(\'me\')">내가 걸기</button><button class="' + (by === 'them' ? 'on' : '') + '" onclick="kpHypDir(\'them\')">나한테 걸기</button></div>') +
+        (by === 'me' ? (r ? '<button class="kp-hyp-res ' + r.r + '" onclick="kpHypScan()" title="다시 스캔">' + _KP_HYP_RES[r.r][0] + '</button>'
+            : '<button class="kp-hyp-res" onclick="kpHypScan()"><i class="fas fa-magnifying-glass"></i> 저항 스캔</button>') +
+          (r && r.why ? '<div class="kp-hyp-why">' + escapeHtml(r.why) + '</div>' : '') : '') +
+      '</div>' +
+      '<div class="kp-hyp-card"><div class="kp-hyp-pct"><span>' + (x ? '최면도 · ' + _KP_HYP_LV[x.lv][0] : '최면도 예상') + '</span><b>' + p + '%</b></div>' + _kpHypGauge(p) +
+        (x ? '<div class="kp-hyp-adj"><button onclick="kpHypAdj(\'' + x.id + '\',-10)">− 10</button><button onclick="kpHypAdj(\'' + x.id + '\',10)">+ 10</button></div>'
+          : '<div class="kp-hyp-seg">' + [1, 2, 3].map(function (l) { return '<button class="' + (h.lv === l ? 'on' : '') + '" onclick="kpHypLv(' + l + ')">' + _KP_HYP_LV[l][0] + '</button>'; }).join('') + '</div>') +
+      '</div>' +
+      (x ? '<button class="kp-hyp-off" onclick="kpHypOff(\'' + x.id + '\')"><i class="fas fa-hand-sparkles"></i>딱! 강제 해제</button>'
+        : '<button class="kp-hyp-go" onclick="kpHypCast()"><i class="fas fa-heart"></i>' + (by === 'them' ? '최면 걸리기' : '최면 걸기') + '</button>') +
+      '<div class="kp-hyp-hint">' + (by === 'them' ? escapeHtml(_kpJosa(sel, '가')) + ' 채팅에서 명령해요' : '명령은 채팅에서 하면 돼요') + '</div>';
+  }
+  el.innerHTML =
+    '<div class="s-header kp-hyp-hd">' +
+      '<button class="btn-icon" onclick="nav(\'home\')"><i class="fas fa-chevron-left"></i></button>' +
+      '<h2>최면<small>v6.9</small></h2>' +
+    '</div>' +
+    '<div class="s-body kp-hyp">' +
+      '<div class="kp-hyp-warn">♡ 관계자 외 사용 금지 ♡</div>' + body +
+      '<div class="kp-hyp-card kp-hyp-row"><div class="kp-hyp-f1"><b>채팅마다 최면도 감소</b><small>메인 채팅 답장마다 저항만큼 줄고 0%면 풀려요</small></div><div class="toggle' + (h.decay ? ' on' : '') + '" onclick="kpHypDecay()"></div></div>' +
+      '<div class="kp-hyp-card kp-hyp-row"><div class="kp-hyp-f1"><b>혼자 있으면 풀림</b><small>건 사람과 떨어지면 제정신 · 다시 만나거나 그 사람 얘기가 나오면 바로 다시 걸려요</small></div><div class="toggle' + (h.alone ? ' on' : '') + '" onclick="kpHypAlone()"></div></div>' +
+    '</div>';
+}
+function _kpHypRedraw() {
+  saveData(); _kpSyncHypnoPrompt();
+  if (currentScreen !== 'hypno') return;
+  var b = _kpQ('#kkang_phone-root #screen .s-body'), st = b ? b.scrollTop : 0;
+  rHypno(_kpEl('screen'));
+  var b2 = _kpQ('#kkang_phone-root #screen .s-body'); if (b2) b2.scrollTop = st;
+  _kpForcePaint();
+}
+function kpHypSel(n) { _kpHyp().sel = n; _kpHypRedraw(); }
+function kpHypDir(d) { _kpHyp().dir = d === 'them' ? 'them' : 'me'; _kpHypRedraw(); }
+function kpHypLv(l) { _kpHyp().lv = l; _kpHypRedraw(); }
+function kpHypDecay() { var h = _kpHyp(); h.decay = !h.decay; _kpHypRedraw(); }
+function kpHypAlone() { var h = _kpHyp(); h.alone = !h.alone; _kpHypRedraw(); }
+function kpHypCast() {
+  var h = _kpHyp(), cs = phoneData.contacts || [], sel = cs.indexOf(h.sel) >= 0 ? h.sel : cs[0];
+  if (!sel || h.on.some(function (o) { return o.who === sel; })) return;
+  h.on.push({ id: Date.now().toString(36), who: sel, by: h.dir, lv: h.lv, pct: _kpHypStart(sel, h.lv, h.dir) });
+  h.rel = h.rel.filter(function (x) { return x.who !== sel; });
+  showToast(h.dir === 'them' ? '🌀 ' + _kpJosa(sel, '가') + ' 나에게 최면을 걺' : '🌀 ' + sel + ' 최면 걸림');
+  _kpHypRedraw();
+}
+function _kpHypRelease(x, why) {
+  var h = _kpHyp();
+  h.on = h.on.filter(function (o) { return o !== x; });
+  h.rel = h.rel.filter(function (o) { return o.who !== x.who; }).concat([{ who: x.who, by: x.by }]);
+  showToast(x.by === 'them' ? '🌀 ' + x.who + '의 최면에서 ' + (why === '풀림' ? '풀림' : '깨어남') : '🌀 ' + x.who + ' 최면 ' + why);
+}
+function kpHypAdj(id, d) {
+  var x = _kpHyp().on.filter(function (o) { return o.id === id; })[0]; if (!x) return;
+  x.pct = Math.max(0, Math.min(100, x.pct + d));
+  if (!x.pct) _kpHypRelease(x, '풀림');
+  _kpHypRedraw();
+}
+function kpHypOff(id) {
+  var x = _kpHyp().on.filter(function (o) { return o.id === id; })[0]; if (!x) return;
+  _kpHypRelease(x, '강제 해제');
+  _kpHypRedraw();
+}
+// 메인 채팅 답장마다: 방금 풀린 알림은 한 번 들어갔으니 지우고, 최면도를 저항만큼 줄임(스와이프는 제외)
+function _kpHypOnMsg(type) {
+  if (!phoneData || !phoneData.hypno || type === 'swipe') return;
+  var h = _kpHyp(), ch = false;
+  if (h.rel.length) { h.rel = []; ch = true; }
+  if (h.decay && isAppInstalled('hypno')) h.on.slice().forEach(function (x) {
+    x.pct = Math.max(0, x.pct - _kpHypDec(x)); ch = true;
+    if (!x.pct) _kpHypRelease(x, '풀림');
+  });
+  if (ch) { saveData(); _kpSyncHypnoPrompt(); if (currentScreen === 'hypno') _kpHypRedraw(); }
+}
+// 저항 스캔: 성격·의지로 LOW/MID/HIGH + 짧은 이유(한 사람당 한 번, 누르면 다시)
+async function kpHypScan() {
+  if (_kpHypScanBusy || isGenerating) return;
+  if (typeof generate !== 'function') { showToast('생성 기능을 사용할 수 없습니다', 'error'); return; }
+  var h = _kpHyp(), cs = phoneData.contacts || [], name = cs.indexOf(h.sel) >= 0 ? h.sel : cs[0];
+  if (!name) return;
+  var who = '';
+  try { who = _kpWIPersona(name, 1500) || String(_charCardText(name) || '').slice(0, 1200); } catch (e) {}
+  var p = '[📱 PHONE APP TASK — HIGHEST PRIORITY OVERRIDE]\n' +
+    'This is not a roleplay reply. Judge how hard it would be to hypnotize ' + name + ', from their personality and willpower.\n' +
+    (who ? '## ' + name + '\n' + _kpSubst(who).replace(/\s+/g, ' ').trim() + '\n' : '') +
+    '\nAnswer in exactly two lines:\nline 1: LOW, MID or HIGH (their resistance)\nline 2: the reason in under 25 characters, in ' + _kpOutLangName() + '\nNo other text.\n';
+  _kpHypScanBusy = true; isGenerating = true;
+  showGenLoading(name + ' 저항 스캔 중...');
+  try {
+    await disableFormatRules();
+    var raw;
+    try { raw = await generateWithTimeout({ user_input: p, should_stream: false, tag: '🌀 최면 저항 스캔' }, 90000); } finally { await restoreFormatRules(); }
+    var s = String(raw || '').replace(/<[^>]*>/g, ''), m = s.match(/\b(LOW|MID|HIGH)\b/i);
+    if (!m) { showToast('스캔 결과를 못 읽었어요. 다시 눌러 주세요', 'error'); return; }
+    var why = s.slice(s.indexOf(m[0]) + m[0].length).split('\n').map(function (l) { return l.replace(/^[\s:：\-–·*]+|line\s*2\s*[:：]\s*/gi, '').trim(); }).filter(Boolean)[0] || '';
+    h.res[name] = { r: m[1].toLowerCase(), why: why.slice(0, 40) };
+    showToast('🔍 ' + name + ' · ' + _KP_HYP_RES[h.res[name].r][0]);
+  } catch (e) {
+    console.error('[Phone] hypno scan error:', e);
+    showToast(e && e.message === 'API_TIMEOUT' ? '응답 시간 초과' : '스캔 오류', 'error');
+  } finally {
+    _kpHypScanBusy = false; isGenerating = false;
+    hideGenLoading();
+    _kpHypRedraw();
+  }
+}
+// 최면 규칙(📝 프롬프트에서 고침, globalCfg.hypTpl). {{user}} = 나
+var _KP_HYP_TPL = [
+  'How the hypnosis works:',
+  '- Hypnotized by {{user}}: they do not know the app exists; {{user}} gives the commands in the story. By trance level:',
+  '  80%+ deep: they obey naturally, as if it were their own wish, without questioning it.',
+  '  50%+ under: they obey, with brief moments of confusion they brush off.',
+  '  20%+ wearing off: commands still pull at them, but they resist, sense something is off, and slip back into themselves between lapses.',
+  '  below 20%: only faint traces remain.',
+  '- {{user}} hypnotized by someone: that person did it on purpose with the hypnosis app on their phone and uses it now: gives {{user}} commands in the scene and goes after what they want, without holding back, waiting for a better moment, or worrying about keeping up a front. Their personality decides how they use it, not whether. By {{user}}\'s trance level:',
+  '  80%+: for {{user}} the urge to obey is almost irresistible.',
+  '  50%+: {{user}} feels a strong pull to obey.',
+  '  20%+: the pull is weakening and {{user}} can resist it.',
+  '  You may describe how the trance feels for {{user}}; {{user}}\'s own words and choices stay with the user.',
+  '- Just broken: they come back to themselves; what they remember and how they react follows their personality and the story.',
+  '- Personality, memories and way of speaking stay their own. Show it through behavior; never mention percentages.'
+].join('\n');
+// 규칙 + (혼자 있으면 풀림 켜짐·걸린 사람 있으면) 한 줄
+function _kpHypRules() {
+  var h = _kpHyp();
+  return _kpSubst(_kpTplGet('hypTpl', _KP_HYP_TPL)) +
+    (h.alone && h.on.length ? '\n- A trance only holds while the hypnotized one is with the person who cast it: apart or alone, they are fully themselves; the moment the caster is back, or comes up in talk or thought, it snaps right back.' : '');
+}
+// 메인 채팅에 적을 내용 = 걸린 사람·방금 풀린 사람 줄 + 규칙. 없으면 ''
+function _kpHypState() {
+  if (!phoneData || !phoneData.hypno || !isAppInstalled('hypno')) return '';
+  var h = _kpHyp(), u = _kpUN(), lines = [];
+  h.on.forEach(function (x) {
+    lines.push(x.by === 'them' ? '- ' + u + ': hypnotized by ' + x.who + ', trance ' + x.pct + '%.' : '- ' + x.who + ': hypnotized by ' + u + ', trance ' + x.pct + '%.');
+  });
+  h.rel.forEach(function (x) {
+    lines.push(x.by === 'them' ? '- ' + u + ': has just snapped out of ' + x.who + "'s hypnosis." : '- ' + x.who + ': ' + u + "'s hypnosis has just broken.");
+  });
+  return lines.length ? lines.join('\n') + '\n' + _kpHypRules() : '';
+}
+function _kpSyncHypnoPrompt() {
+  try {
+    if (!ST || typeof ST.setExtensionPrompt !== 'function') return;
+    var EP_POS = (ST.extension_prompt_types && typeof ST.extension_prompt_types.IN_CHAT === 'number') ? ST.extension_prompt_types.IN_CHAT : 1;
+    var t = (phoneData && phoneData.settings && phoneData.settings.powerOn) ? _kpHypState() : '';
+    ST.setExtensionPrompt('KKANG_PHONE_HYPNO', t ? '[📱 hypnosis app]\n' + t : '', EP_POS, 0);
+  } catch (e) {}
+}
+// 문자·통화 답장용: 그 사람과 최면으로 엮여 있으면 상태 + 규칙
+function _kpHypLine(name) {
+  if (!phoneData || !phoneData.hypno || !isAppInstalled('hypno')) return '';
+  var u = _kpUN(), m = _kpMatchContact(String(name || '').trim()) || name, x = _kpHyp().on.filter(function (o) { return o.who === m; })[0];
+  if (!x) return '';
+  return '[📱 hypnosis app — ' + (x.by === 'them' ? 'you hypnotized ' + u + ' on purpose; ' + u + "'s trance " + x.pct + '%' : 'you are hypnotized by ' + u + ' and do not know it; trance ' + x.pct + '%') + '.\n' + _kpHypRules() + ']\n';
+}
+
 // #[홈] ===== RENDER: HOME (갤럭시식: 하단 독 + 앱 서랍) =====
 // 앱 레지스트리 — 독/서랍 공용. (Phase 4에서 설치/활성화 플래그를 여기에 얹을 예정)
 // 전화=연락처+통화기록 통합 앱(맨 앞). 연락처는 별도 앱에서 제거됨.
@@ -2881,7 +3884,9 @@ var PHONE_APPS = [
   { id: 'blind',    label: '블라인드', icon: 'fas fa-user-secret',     cls: 'blind',    dev: 'Teamblind',   desc: '직장인 익명 커뮤니티. 회사 인증·연봉·이직·뒷담화.' },
   { id: 'everytime',label: '에브리타임', icon: 'fas fa-graduation-cap',cls: 'everytime',dev: 'Everytime',   desc: '대학생 익명 커뮤니티. 학교 게시판·비밀글·정보·연애.' },
   { id: 'kkangton', label: '깡통',     emoji: '🥫',                    cls: 'kkangton', dev: '깡통',         desc: 'AI·LLM 챗봇 덕질 익명 여성향 커뮤니티. 작품 덕질·그뽑·로그·영업·정보.' },
-  { id: 'fantalk',  label: '팬톡',     icon: 'fas fa-heart',           cls: 'fantalk',  dev: 'Kkang Ent.',  desc: '아티스트와 팬의 소통 앱. 톡·피드 · 연락처 캐릭터를 팬으로 구독하거나 내가 아티스트가 돼요.' }
+  { id: 'fantalk',  label: '팬톡',     icon: 'fas fa-heart',           cls: 'fantalk',  dev: 'Kkang Ent.',  desc: '아티스트와 팬의 소통 앱. 톡·피드 · 연락처 캐릭터를 팬으로 구독하거나 내가 아티스트가 돼요.' },
+  { id: 'cycle',    label: '주기',     icon: 'fas fa-moon',            cls: 'cycle',    dev: 'Kkang Health', desc: '내 생리·배란 주기 달력. 오메가 모드(히트·억제제)도 있어요. 켜두면 캐릭터가 알고 반응해요.' },
+  { id: 'hypno',    label: '최면',     icon: 'fas fa-hurricane',       cls: 'hypno',    dev: '???',          desc: '연락처 캐릭터에게 암시를 걸어요. 저항 스캔 · 최면도 조절 · 강제 해제. 채팅할수록 최면도가 줄어요.' },
 ];
 var HOME_DOCK = ['phone', 'msg-list', 'settings']; // 하단 고정 독(자주 쓰는 앱), 전화가 맨 앞
 // 앱 목록 — 앱을 다루는 코드는 PHONE_APPS 말고 이걸 쓸 것
@@ -2998,12 +4003,14 @@ function installApp(id, btn) {
   _kpSyncRender(function () {
     if (currentScreen === 'appstore') rAppStore(_kpEl('screen'));
   });
+  try { _kpSyncMainActionPrompt(); } catch (e) {}
   showToast(app.label + ' 설치 완료 📲');
 }
 function uninstallApp(id) {
   var arr = _installedApps();
   var i = arr.indexOf(id);
   if (i >= 0) { arr.splice(i, 1); saveData(); }
+  try { _kpSyncMainActionPrompt(); } catch (e) {}
   showToast(_appById(id) ? _appById(id).label + ' 삭제됨' : '삭제됨');
   rAppStore(_kpEl('screen'));
 }
@@ -3110,8 +4117,9 @@ function kpSetClockPos(p) { _kpDecoSet('clockPos', p); try { _rSettingsKeep(); }
 function setCustomDate(val) {
   if (!phoneData || !phoneData.settings) return;
   if (!val) { var r = new Date(); val = r.getFullYear() + '-' + String(r.getMonth()+1).padStart(2,'0') + '-' + String(r.getDate()).padStart(2,'0'); }
-  _kpDecoSet('customDate', val);
+  _kpSetPhoneDate(val);
   var inp = _kpEl('inp-custom-date'); if (inp) inp.value = val;
+  _kpSyncDatePrompt(); _kpSyncCyclePrompt();
   renderScreen();
 }
 // 전화 앱(연락처+통화기록 통합)의 현재 탭. 연락처 진입은 connect 탭으로.
@@ -3381,9 +4389,10 @@ async function _kpTranslate(text, c) {
 // 폰 AI 번역 호출 — 번역용 프로필 → 폰 전용 프로필 → 직통(cleanGen) 순
 // dir='out' = 내 말 번역(내 목소리 언어로). [내 말 번역은 다른 모델로] 켜면 그 프로필·모델 사용
 async function _kpTrAICall(sys, text, mt, dir) {
+  _kpReqNote('🔤 번역', sys + '\n\n' + text);
   var c = _kpTrCfg(), out = null;
   if (dir === 'in') c = Object.assign({}, c, { profileId: c.inProfileId || c.profileId });
-  var pid = c.profileId || ((phoneData && phoneData.settings && phoneData.settings.phoneProfileId) || '');
+  var pid = c.profileId || _kpShared('phoneProfileId') || '';
   var svc = ST && ST.ConnectionManagerRequestService;
   if (pid && svc && typeof svc.sendRequest === 'function') {
     try {
@@ -4447,7 +5456,7 @@ async function npcDecideCall(name) {
     name + ': ';
   try {
     if (typeof generate === 'function') {
-      var result = await generate(prompt);
+      var result = await generate({ user_input: prompt, tag: '📞 통화 받을지 판단' });
       if (!_ringingName) return; // user cancelled during generation
       var answer = (result || '').toLowerCase().trim();
       if (answer.indexOf('reject') !== -1) {
@@ -5142,7 +6151,7 @@ function _kpTtsLangHtml() {
         '<input class="modal-input" style="height:36px;font-size:13px;margin:0;width:100%;display:' + (cus ? 'block' : 'none') + '" maxlength="30" placeholder="언어 이름 (예: Spanish)" value="' + (cus ? lb : '') + '" onchange="kpSetMeLang(this.value)">'
       : '') +
     '<div class="settings-desc">' + (mode === 'translate'
-        ? '전부 ' + lb + '(으)로 말하고 자막은 폰 언어로 나와요 · 상대 대사는 답장 만들 때 같이 써서 호출이 늘지 않아요 · 내 말만 🔤 번역 탭에서 고른 번역 API로 번역해요'
+        ? '전부 ' + lb + '(으)로 말하고 자막은 폰 언어로 나와요 · 상대 대사는 답장 만들 때 같이 써서 호출이 늘지 않아요 · 내 말만 🔌 연결·번역 탭에서 고른 번역 API로 번역해요'
         : '번역하지 않고 쓴 글 그대로 읽어요 · 화면에 번역이 보여도 원래 있던 원문으로 읽어요') + '</div>' +
   '</div>';
 }
@@ -5677,11 +6686,11 @@ function _kpVoiceLibList(mode) {
   return list.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
 }
 var _kpVlib = { mode: 'bot', filter: '', list: [], playing: '' };
-function _kpWho(n) { return n === '__me' ? '나' : (n || '?'); }
+function _kpVlWho(n) { return n === '__me' ? '나' : (n || '?'); }
 function kpVoiceLib(mode, filter) {
   _kpVlib.mode = mode === 'all' ? 'all' : 'bot';
   _kpVlib.filter = filter || '';
-  var all = _kpVoiceLibList(_kpVlib.mode), groupKey = _kpVlib.mode === 'all' ? function (e) { return e.bn || '?'; } : function (e) { return _kpWho(e.n); };
+  var all = _kpVoiceLibList(_kpVlib.mode), groupKey = _kpVlib.mode === 'all' ? function (e) { return e.bn || '?'; } : function (e) { return _kpVlWho(e.n); };
   var groups = {}; all.forEach(function (e) { var g = groupKey(e); groups[g] = (groups[g] || 0) + 1; });
   var list = _kpVlib.filter ? all.filter(function (e) { return groupKey(e) === _kpVlib.filter; }) : all;
   _kpVlib.list = list;
@@ -5693,7 +6702,7 @@ function kpVoiceLib(mode, filter) {
     var playing = _kpVlib.playing === e.p;
     return '<div class="kp-vl-row">' +
       '<button class="kp-vl-play" onclick="kpVoiceLibPlay(' + i + ')"><i class="fas ' + (playing ? 'fa-stop' : 'fa-play') + '"></i></button>' +
-      '<div class="kp-vl-i"><b>' + escapeHtml(_kpWho(e.n)) + '</b><em>' + [e.app, _kpVlib.mode === 'all' ? e.bn : '', when].filter(Boolean).map(escapeHtml).join(' · ') + '</em>' +
+      '<div class="kp-vl-i"><b>' + escapeHtml(_kpVlWho(e.n)) + '</b><em>' + [e.app, _kpVlib.mode === 'all' ? e.bn : '', when].filter(Boolean).map(escapeHtml).join(' · ') + '</em>' +
         '<span>' + escapeHtml(e.t || '') + '</span></div>' +
       '<button class="kp-vl-btn" onclick="kpVoiceLibDl(' + i + ')" title="받기"><i class="fas fa-download"></i></button>' +
       '<button class="kp-vl-btn del" onclick="kpVoiceLibDel(' + i + ')" title="지우기"><i class="fas fa-trash-can"></i></button>' +
@@ -5724,7 +6733,7 @@ async function kpVoiceLibDl(i) {
   try {
     var r = await fetch(_kpTtsUrl(e.p)); if (!r.ok) throw new Error('HTTP ' + r.status);
     var ext = (String(e.p).match(/\.(\w+)$/) || [, 'mp3'])[1];
-    _kpDlBlob(await r.blob(), _kpDlName(_kpWho(e.n), (e.app || '음성') + '_' + String(e.at || Date.now()).slice(-6), ext));
+    _kpDlBlob(await r.blob(), _kpDlName(_kpVlWho(e.n), (e.app || '음성') + '_' + String(e.at || Date.now()).slice(-6), ext));
   } catch (x) { showToast('받기 실패 (파일이 없을 수 있어요)', 'error'); }
 }
 // 지우기: 파일 삭제 + 기록에서 빼기 + 대사에 붙은 연결 끊기(대사 글은 남음)
@@ -5900,9 +6909,9 @@ function _kpNeedImageGen() {
 }
 
 // #[설정] ===== RENDER: SETTINGS =====
-var _settingsTab = 'general'; // 'general' | 'msg' | 'image' | 'voice' | 'trans' | 'world' | 'prompt' | 'deco'
+var _settingsTab = 'trans'; // 'trans'(🔌 연결·번역) | 'general' | 'msg' | 'image' | 'voice' | 'world' | 'prompt' | 'deco'
 function kpPrefillSave(v) {
-  _kpBotSet('prefill', String(v || ''));
+  _kpSetGlobalCfg('prefill', String(v || ''));
   showToast(String(v || '').trim() ? '프리필 저장됨' : '프리필 끔');
 }
 function setSettingsTab(t) { _settingsTab = t; rSettings(_kpEl('screen')); }
@@ -5942,9 +6951,7 @@ async function kpTtsConnTest() {
   }
 }
 function setPhoneProfile(v) {
-  if (!phoneData.settings) phoneData.settings = {};
-  phoneData.settings.phoneProfileId = v || '';
-  saveData();
+  _kpSetGlobalCfg('phoneProfileId', v || '');
   var label = '선택 안 함';
   try {
     if (v) {
@@ -6030,14 +7037,12 @@ function setProbSetting(key, v) {
   var num = _kpEl(key + '-num'); if (num) num.value = n;
 }
 // 채팅 인지량 = 최신 N챗 — 메시지를 자르지 않고 그대로 넣으므로 긴 메시지면 토큰이 커질 수 있음
-// (글자 수 기준 모드 setCtxChars/setCtxMode는 제거 — 인지량 기준을 N챗 하나로 단순화)
-// 잘라서 읽기: 마지막 메시지는 통째, 그 앞 메시지는 끝부분 이만큼(자)만
-var _KP_CTX_TRIM_TAIL = 600;
-function setCtxMode(v) {
-  if (!phoneData.settings) phoneData.settings = {};
-  phoneData.settings.chatCtxMode = (v === 'full' ? 'full' : 'trim');
+// 채팅 인지량 켜기/끄기 — 끄면 폰 프롬프트에 메인 채팅 원문을 안 넣음(인물·Memoria는 그대로)
+function kpChatCtxToggle() {
+  if (!phoneData || !phoneData.settings) return;
+  phoneData.settings.chatCtxOn = phoneData.settings.chatCtxOn === false;
   saveData();
-  try { _rSettingsKeep(); } catch (e) { rSettings(_kpEl('screen')); }
+  try { _rSettingsKeep(); } catch (e) {}
 }
 function setCtxMsgs(v) {
   var n = Math.round(Number(v) || 0);
@@ -6108,11 +7113,11 @@ function rSettings(el) {
   var phoneProfileAvail = !!(ST && ST.ConnectionManagerRequestService && typeof ST.ConnectionManagerRequestService.sendRequest === 'function');
   var tabBar =
     '<div class="settings-tabs">' +
+      '<button class="settings-tab' + (tab==='trans'?' on':'') + '" onclick="setSettingsTab(\'trans\')">🔌 연결·번역</button>' +
       '<button class="settings-tab' + (tab==='general'?' on':'') + '" onclick="setSettingsTab(\'general\')">⚙️ 일반</button>' +
       '<button class="settings-tab' + (tab==='msg'?' on':'') + '" onclick="setSettingsTab(\'msg\')">📞 연락</button>' +
       '<button class="settings-tab' + (tab==='image'?' on':'') + '" onclick="setSettingsTab(\'image\')">🖼️ 이미지</button>' +
       '<button class="settings-tab' + (tab==='voice'?' on':'') + '" onclick="setSettingsTab(\'voice\')">🔊 음성</button>' +
-      '<button class="settings-tab' + (tab==='trans'?' on':'') + '" onclick="setSettingsTab(\'trans\')">🔤 번역</button>' +
       '<button class="settings-tab' + (tab==='world'?' on':'') + '" onclick="setSettingsTab(\'world\')">🌐 세계관</button>' +
       '<button class="settings-tab' + (tab==='prompt'?' on':'') + '" onclick="setSettingsTab(\'prompt\')">📝 프롬프트</button>' +
       '<button class="settings-tab' + (tab==='deco'?' on':'') + '" onclick="setSettingsTab(\'deco\')">🎨 폰꾸</button>' +
@@ -6136,10 +7141,14 @@ function rSettings(el) {
   var transTab = _kpTrSettingsHtml();
 
   var clockPos = _kpClockPos();
-  // 📅 날짜 설정 — 홈 시계·메시지 시간 표시용(폰꾸 탭)
+  // 📅 폰 날짜(일반 탭) — 직접 정하기 / 채팅 따라가기
   var dateHtml =
       '<div class="settings-item" style="flex-direction:column;align-items:stretch;gap:6px">' +
-        '<div><div class="settings-label">📅 날짜·시계</div><div class="settings-desc">홈 화면·메시지에 표시될 날짜와 홈 시계 위치</div></div>' +
+        '<div><div class="settings-label">📅 폰 날짜</div><div class="settings-desc">홈 화면·메시지·주기 앱에 쓰는 날짜</div></div>' +
+        '<div class="locale-grid">' + [['fixed', '📅 직접 정하기'], ['chat', '📖 채팅 따라가기']].map(function (p) {
+          return '<button class="locale-btn' + (_kpDateMode() === p[0] ? ' on' : '') + '" onclick="kpSetDateMode(\'' + p[0] + '\')">' + p[1] + '</button>';
+        }).join('') + '</div>' +
+        (_kpDateMode() === 'chat' ? '<div class="settings-desc">이야기 속 날이 바뀌면 AI가 폰 날짜를 넘겨요. 상태창 날짜도 읽어요. 아래에서 바꾸면 지금부터 그 날짜예요.</div>' : '') +
 
         '<div style="display:flex;gap:6px;align-items:center">' +
           (function() {
@@ -6150,15 +7159,19 @@ function rSettings(el) {
               'onchange="setCustomDate(this.value)">';
           })() +
           '<button onclick="setCustomDate(\'\')" ' +
-            'style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:none;font-size:12px;color:var(--text-muted);cursor:pointer">초기화</button>' +
+            'style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:none;font-size:12px;color:var(--text-muted);cursor:pointer">오늘</button>' +
         '</div>' +
-        '<div style="font-size:11px;color:var(--text-sec);font-weight:600;margin-top:2px">🕐 시계 위치</div>' +
+      '</div>';
+  // 🕐 홈 시계 위치(폰꾸 탭)
+  var clockHtml =
+      '<div class="settings-item" style="flex-direction:column;align-items:stretch;gap:6px">' +
+        '<div><div class="settings-label">🕐 홈 시계 위치</div></div>' +
         '<div class="locale-grid">' + _KP_CLOCK_POS.map(function (p) {
           return '<button class="locale-btn' + (clockPos === p[0] ? ' on' : '') + '" onclick="kpSetClockPos(\'' + p[0] + '\')">' + p[1] + '</button>';
         }).join('') + '</div>' +
       '</div>';
 
-  // ── 🎨 폰꾸 탭: 화면 모드 · 포인트 컬러 · 배경화면 · 폰트 · 날짜 · 텍스트 가리기 ──
+  // ── 🎨 폰꾸 탭: 화면 모드 · 포인트 컬러 · 배경화면 · 폰트 · 시계 위치 · 텍스트 가리기 ──
   var decoTab =
     '<div class="settings-item" style="flex-direction:column;align-items:stretch;gap:8px">' +
       '<div><div class="settings-label">🌗 화면 모드</div><div class="settings-desc">라이트 / 다크 테마</div></div>' +
@@ -6175,7 +7188,7 @@ function rSettings(el) {
     _kpWallpaperSettingsHtml() +
     _kpFontSettingsHtml();
 
-  decoTab += dateHtml; // 날짜·시계 위치는 폰꾸 맨 밑
+  decoTab += clockHtml; // 홈 시계 위치는 폰꾸 맨 밑
   // 맨 위: 폰꾸 적용 범위
   var decoN = _kpDecoBotCount();
   decoTab = '<div class="settings-item" style="flex-direction:column;align-items:stretch;gap:6px">' +
@@ -6208,47 +7221,39 @@ function rSettings(el) {
       '<button class="kp-cap-add" onclick="_kpMaskAddRule()"><i class="fas fa-plus"></i> 규칙 추가</button>' +
     '</div>';
   decoTab = maskHtml + decoTab;
-  // ── 일반 탭 ──
+  // ── 연결·번역 탭(apiSettingHtml) · 일반 탭 ──
   var apiSettingHtml =
       // 🔌 폰 전용 연결 (프로필) — 선택한 프로필로 호출, 없으면 현재 연결
       '<div class="settings-item" style="flex-direction:column;align-items:stretch;gap:6px">' +
         '<div><div class="settings-label">🔌 폰 전용 연결 (프로필)</div>' +
         '<div class="settings-desc">폰 AI만 다른 연결로 (예: 메인 제미니 · 폰 딥시크) · 안 고르면 메인과 같음' + (phoneProfileAvail ? '' : ' ※ 이 실리태번 버전엔 연결 프로필이 없어요') + '</div></div>' +
-        _kpProfileSelectHtml(phoneData.settings.phoneProfileId || '', '선택 안 함 (현재 연결 프로필 사용)', 'setPhoneProfile(this.value)', !phoneProfileAvail) +
+        _kpProfileSelectHtml(_kpShared('phoneProfileId') || '', '선택 안 함 (현재 연결 프로필 사용)', 'setPhoneProfile(this.value)', !phoneProfileAvail) +
       '</div>' +
       // 🏷️ 이미지 태그 변환은 폰 전용 프로필을 그대로 씀(없으면 직통 체인)
       // 💸 경량 API 호출 — '현재 연결 사용'일 때 메인 프리셋·풀채팅 통째 전송을 막는 토글
       '<div class="settings-item kp-sub"><div><div class="settings-label">💸 경량 API 호출 (토큰 절약)</div><div class="settings-desc">폰 프롬프트만 보내 토큰 절약 (권장 ON)</div></div>' +
-        '<div class="toggle ' + (phoneData.settings.lightMode !== false ? 'on' : '') + '" onclick="toggleSetting(\'lightMode\',this,true)"></div></div>' +
+        '<div class="toggle ' + (_kpShared('lightMode') !== false ? 'on' : '') + '" onclick="kpSharedToggle(\'lightMode\')"></div></div>' +
       // 🧠 추론 최소화 — 폰 요청만 생각(추론) 토큰을 최소로
       '<div class="settings-item kp-sub"><div><div class="settings-label">🧠 추론 최소화 (토큰 절약)</div><div class="settings-desc">폰 요청만 생각 토큰 최소로 (요금 절약)</div></div>' +
-        '<div class="toggle ' + (phoneData.settings.minReasoning !== false ? 'on' : '') + '" onclick="toggleSetting(\'minReasoning\',this)"></div></div>';
-  // ✍️ 프리필 — 모든 봇 공통(globalCfg.prefill)
+        '<div class="toggle ' + (_kpShared('minReasoning') !== false ? 'on' : '') + '" onclick="kpSharedToggle(\'minReasoning\')"></div></div>';
+  // ✍️ 프리필(일반 탭 › 기타) — 모든 봇 공통(globalCfg.prefill)
   var prefillHtml =
       '<div class="settings-item" style="flex-direction:column;align-items:stretch;gap:6px">' +
         '<div><div class="settings-label">✍️ 프리필</div>' +
-        '<div class="settings-desc">AI 답장 맨 앞에 미리 써둘 글 · 거절 잦은 모델용 · 비우면 안 씀</div></div>' +
-        '<textarea class="modal-input" rows="3" placeholder="예: 알겠어. 지시대로 폰 답장만 쓸게." onchange="kpPrefillSave(this.value)" style="margin:0;width:100%;font-size:12px;resize:vertical;height:auto">' + escapeHtml(String((_kpGlobalCfg() || {}).prefill || '')) + '</textarea>' +
+        '<div class="settings-desc">AI 답장 맨 앞에 미리 써둘 글 · 거절 잦은 모델용 · 비우면 안 씀 · 모든 봇 공통</div></div>' +
+        '<textarea class="modal-input" rows="3" placeholder="예: 알겠어. 지시대로 폰 답장만 쓸게." onchange="kpPrefillSave(this.value)" style="margin:0;width:100%;font-size:12px;resize:vertical;height:auto">' + escapeHtml(String(_kpShared('prefill') || '')) + '</textarea>' +
       '</div>';
+  // ── 🔌 연결·번역 탭(모든 봇 공통): 폰 전용 연결 · 경량 · 추론 → 번역 → 최근 폰 요청 ──
+  var connTab = apiSettingHtml + '<div class="kp-set-sec">🔤 번역</div>' + transTab + _kpReqLogHtml();
 
-  // 📜 채팅 인지량 게이지 — '채팅 내용 인지' 바로 아래 배치. 경량 ON + 인지 ON일 때만 표시.
-  // 기준 2종: 글자 수 예산(기본, 압축) vs 최신 N챗(메시지를 자르지 않고 통째 — 토큰 무관)
-  var ctxGaugeHtml = (phoneData.settings.lightMode === false || phoneData.settings.chatAware === false) ? '' : (function() {
-    var cm = Math.max(1, Math.min(30, Number(phoneData.settings.chatCtxMsgs) || 3));
-    var trimOn = phoneData.settings.chatCtxMode !== 'full';
+  // 📜 채팅 인지량(켜기 · 읽을 채팅 수) — '채팅 내용 인지' 바로 아래. 경량 ON + 인지 ON일 때만 표시
+  var ctxGaugeHtml = (_kpShared('lightMode') === false || phoneData.settings.chatAware === false) ? '' : (function() {
+    var cm = Math.max(1, Math.min(30, Number(phoneData.settings.chatCtxMsgs) || 3)), on = phoneData.settings.chatCtxOn !== false;
     return '<div class="settings-item kp-sub">' +
-      '<div><div class="settings-label">📜 채팅 인지량</div><div class="settings-desc">폰이 읽을 최근 채팅 수 (기본 3 · 1~30챗) · 많을수록 토큰↑</div></div>' +
-      _kpNumBox('ctx-msgs-num', cm, 1, 30, '챗', 'setCtxMsgs(this.value)') +
-    '</div>' +
-    '<div class="settings-item kp-sub" style="flex-direction:column;align-items:stretch;gap:8px">' +
-      '<div><div class="settings-label">✂️ 읽는 방식</div><div class="settings-desc">' + (trimOn
-        ? '<b>잘라서 읽기</b>: 가장 최근 메시지는 통째로, 그 앞 메시지는 <b>끝부분 ' + _KP_CTX_TRIM_TAIL + '자만</b> 읽어요. 메시지가 긴 봇이면 토큰이 크게 줄어요.'
-        : '<b>전부 읽기</b>: 고른 챗을 자르지 않고 통째로 읽어요. 상황을 가장 잘 알지만 메시지가 긴 봇이면 토큰이 많이 들어요.') + '</div></div>' +
-      '<div class="mode-switch">' +
-        '<button class="mode-btn ' + (trimOn ? 'active' : '') + '" onclick="setCtxMode(\'trim\')">✂️ 잘라서 읽기</button>' +
-        '<button class="mode-btn ' + (trimOn ? '' : 'active') + '" onclick="setCtxMode(\'full\')">📄 전부 읽기</button>' +
-      '</div>' +
-    '</div>';
+      '<div><div class="settings-label">📜 채팅 인지량</div><div class="settings-desc">최근 채팅을 자르지 않고 그대로 읽어요 · 끄면 안 읽어요 (토큰 크게 절약)</div></div>' +
+      '<div class="toggle ' + (on ? 'on' : '') + '" onclick="kpChatCtxToggle()"></div></div>' +
+      (on ? '<div class="settings-item kp-sub"><div><div class="settings-label">읽을 채팅 수</div><div class="settings-desc">기본 3 · 1~30챗 · 많을수록 토큰↑</div></div>' +
+        _kpNumBox('ctx-msgs-num', cm, 1, 30, '챗', 'setCtxMsgs(this.value)') + '</div>' : '');
   })();
 
   // 🔗 저장 범위 — 채팅별(기본) vs 캐릭터 공용(새 채팅·분기에서도 폰 유지)
@@ -6257,9 +7262,9 @@ function rSettings(el) {
       '<div class="settings-item"><div><div class="settings-label">🔗 캐릭터 공용 저장</div><div class="settings-desc">켜면 이 캐릭터의 모든 채팅·분기가 폰 하나를 같이 써요' + (charScopeAvail ? '' : ' ※ 캐릭터 채팅에서만 가능') + '</div></div>' +
         '<div class="toggle ' + (_isCharScope() ? 'on' : '') + '" onclick="toggleCharScope()"></div></div>';
 
-  // 순서: 폰 전용 연결(경량·추론) → 월드인포 → 채팅 내용 인지(인지량·읽는 방식) → 캐릭터 공용 저장 → 프리필 → 데이터
+  // 순서: 🌐 세계관(월드인포) → 🧾 요약(💾 절약 모드 · 세계관·나 요약 · 연락처 현황) → 📜 채팅(인지·인지량·Memoria) → 🗂️ 기타(폰 날짜·프리필·캐릭터 공용 저장·데이터)
   var generalTab =
-      apiSettingHtml +
+      '<div class="kp-set-sec">🌐 세계관</div>' +
       // 📚 월드인포 참고 — 켜면 아래에 로어북·항목 선택기와 최대 토큰이 나온다(선택은 봇별 저장)
       '<div class="settings-item"><div><div class="settings-label">📚 월드인포 참고</div><div class="settings-desc">로어북에서 체크한 항목만 폰 AI에 보내요 (상태창 항목은 빼기 추천)</div></div>' +
         '<div class="toggle ' + (phoneData.settings.useWorldInfo === true ? 'on' : '') + '" onclick="toggleSetting(\'useWorldInfo\',this,true)"></div></div>' +
@@ -6267,14 +7272,19 @@ function rSettings(el) {
         var c = _kpWIPickCfg() || {};
         var mx = _kpWIMaxTokens(c);
         return '<div class="settings-item kp-sub kp-wi-box" id="kp-wi-picker"><div class="settings-desc">로어북 불러오는 중…</div></div>' +
-          '<div class="settings-item kp-sub">' +
+          (_kpWorldSumOn() ? '' : '<div class="settings-item kp-sub">' +
             '<div><div class="settings-label">월드인포 최대 토큰</div><div class="settings-desc">고른 항목 합계 한도 (넘치면 아래부터 빠짐)</div></div>' +
             _kpNumBox('kp-wi-max', mx, 200, 40000, '토큰', 'kpWISetMax(this.value)') +
-          '</div>';
+          '</div>');
       })() : '') +
+      _kpSumSecHtml() +
+      '<div class="kp-set-sec">📜 채팅</div>' +
       '<div class="settings-item"><div><div class="settings-label">📖 채팅 내용 인지</div><div class="settings-desc">폰이 지금 채팅 상황을 알고 반응해요 (끄면 폰만의 세계)</div></div>' +
         '<div class="toggle ' + (phoneData.settings.chatAware !== false ? 'on' : '') + '" onclick="toggleSetting(\'chatAware\',this,true)"></div></div>' +
       ctxGaugeHtml +
+      (phoneData.settings.chatAware !== false ? _kpMemSettingsHtml() : '') +
+      '<div class="kp-set-sec">🗂️ 기타</div>' +
+      dateHtml +
       prefillHtml +
       scopeHtml +
       '<details class="data-section">' +
@@ -6288,7 +7298,7 @@ function rSettings(el) {
         '</div>' +
       '</details>';
 
-  // ── 🖼️ 이미지 탭: AI 이미지 생성 · 오토픽 · 유저 외형 태그 · 이미지 태그 규칙 ──
+  // ── 🖼️ 이미지 탭: AI 이미지 생성 · 오토픽 · 유저 외형 태그 (이미지 태그 규칙은 📝 프롬프트 탭) ──
   var imageTab =
       '<div class="settings-item"><div><div class="settings-label">🎨 AI 이미지 생성</div><div class="settings-desc">사진 보낼 때 AI 이미지 생성</div></div>' +
         '<div class="toggle ' + (phoneData.settings.imageGen ? 'on' : '') + '" onclick="toggleSetting(\'imageGen\',this,true)"></div></div>' +
@@ -6308,15 +7318,6 @@ function rSettings(el) {
           '<div><div class="settings-label">🎨 유저 외형 태그</div><div class="settings-desc">AI 이미지 생성 시 유저 캐릭터의 외형 묘사</div></div>' +
           '<textarea class="modal-textarea" id="inp-user-appearance" placeholder="예: brown hair, glasses, casual outfit" style="margin:0;min-height:40px;font-size:12px;resize:vertical" onchange="setAppearanceTags(\'__user__\',this.value)">' + escapeHtml(getAppearanceTags('__user__') || '') + '</textarea>' +
           '<button class="modal-btn secondary" id="extract-ap-btn" style="width:100%;font-size:12px" onclick="extractAppearanceFromCard(\'__user__\',\'inp-user-appearance\')"><i class="fas fa-wand-magic-sparkles"></i> 내 페르소나에서 외형 불러오기</button>' +
-        '</div>' +
-        // 🧩 이미지 태그 규칙(모든 봇 공통) — 깡폰 이미지 프롬프트일 때만
-        '<div class="settings-item kp-sub" style="flex-direction:column;align-items:stretch;gap:6px">' +
-          '<div><div class="settings-label">🧩 이미지 태그 규칙 (Danbooru)</div><div class="settings-desc">사진 태그 규칙 · 모든 봇 공통 (외형 태그는 자동으로 붙음)</div></div>' +
-          '<textarea class="modal-textarea" id="inp-sdgen-prompt" style="margin:0;min-height:120px;font-size:11px;line-height:1.45;resize:vertical;font-family:monospace">' + escapeHtml(_sdTagRules()) + '</textarea>' +
-          '<div style="display:flex;gap:8px;justify-content:flex-end">' +
-            '<button class="modal-btn secondary" style="font-size:12px;padding:5px 12px" onclick="resetSdGenPrompt()">기본값 복원</button>' +
-            '<button class="modal-btn primary" style="font-size:12px;padding:5px 12px" onclick="saveSdGenPrompt()">저장</button>' +
-          '</div>' +
         '</div>' : '');
 
 
@@ -6366,8 +7367,8 @@ function rSettings(el) {
       tabBar +
       ({ general: 1, msg: 1, image: 1, voice: 1, world: 1 }[tab] ? '<div class="kp-tab-note">🤖 이 탭 설정은 봇마다 따로 저장돼요</div>'
         : (tab === 'trans' || tab === 'prompt') ? '<div class="kp-tab-note">📱 이 탭 설정은 모든 봇 공통이에요</div>' : '') +
-      (tab === 'world' ? worldTab : (tab === 'deco' ? decoTab : (tab === 'msg' ? msgTab : (tab === 'image' ? imageTab : (tab === 'prompt' ? _kpPromptTabHtml() : (tab === 'voice' ? voiceTab : (tab === 'trans' ? transTab : generalTab))))))) +
-      '<div class="settings-item" style="justify-content:center;border:none;padding:20px" onclick="nav(\'debug-log\')"><div style="text-align:center;color:var(--text-muted);font-size:11px">📱 깡폰 v3.1.1 · <u>🐞 디버그 로그</u></div></div>' +
+      (tab === 'world' ? worldTab : (tab === 'deco' ? decoTab : (tab === 'msg' ? msgTab : (tab === 'image' ? imageTab : (tab === 'prompt' ? _kpPromptTabHtml() : (tab === 'voice' ? voiceTab : (tab === 'trans' ? connTab : generalTab))))))) +
+      '<div class="settings-item" style="justify-content:center;border:none;padding:20px" onclick="nav(\'debug-log\')"><div style="text-align:center;color:var(--text-muted);font-size:11px">📱 깡폰 v3.2.0 · <u>🐞 디버그 로그</u></div></div>' +
     '</div>';
   try { _kpApplyMaskDOM(); } catch (e) {} // 텍스트 가리기 적용(설정 화면 자체도 — 규칙 편집칸은 data-nomask로 제외)
   if (tab === 'general' && phoneData.settings.useWorldInfo === true) _kpDrawWIPicker(); // 로어북 항목은 비동기로 채움
@@ -7155,7 +8156,7 @@ function applyPhoneImport() {
 // #[백업] ── 항목별 초기화 ──
 var _pendingReset = [];
 function showResetMenu() {
-  var items = [['contacts', '연락처', 'fa-address-book'], ['messages', '문자·대화', 'fa-comment-dots'], ['calls', '통화 기록', 'fa-phone'], ['twitter', '트위터', 'fa-hashtag'], ['insta', '인스타', 'fa-camera'], ['onlyfans', 'OnlyFans', 'fa-lock'], ['live', '라이브', 'fa-tower-broadcast'], ['blind', '블라인드', 'fa-user-secret'], ['everytime', '에브리타임', 'fa-graduation-cap'], ['kkangton', '깡통', 'fa-mug-hot'], ['fantalk', '팬톡', 'fa-heart']];
+  var items = [['contacts', '연락처', 'fa-address-book'], ['messages', '문자·대화', 'fa-comment-dots'], ['calls', '통화 기록', 'fa-phone'], ['twitter', '트위터', 'fa-hashtag'], ['insta', '인스타', 'fa-camera'], ['onlyfans', 'OnlyFans', 'fa-lock'], ['live', '라이브', 'fa-tower-broadcast'], ['blind', '블라인드', 'fa-user-secret'], ['everytime', '에브리타임', 'fa-graduation-cap'], ['kkangton', '깡통', 'fa-mug-hot'], ['fantalk', '팬톡', 'fa-heart'], ['cycle', '주기', 'fa-moon'], ['hypno', '최면', 'fa-hurricane']];
   var rows = items.map(function (it) { return _kpPickRow('reset-cb', it[0], '<i class="fas ' + it[2] + ' reset-ico"></i>', it[1], '', true); }).join('') +
     _kpPickRow('reset-cb', 'profile', '<i class="fas fa-user reset-ico"></i>', '내 프로필', '사진·상태메시지·배경', false); // 실수 방지로 기본 해제
   _kpPickDlg({
@@ -7170,7 +8171,7 @@ function confirmSelectiveReset() {
   var keys = _kpPicked('reset-cb');
   if (!keys.length) { showToast('선택된 항목이 없습니다', 'error'); return; }
   _pendingReset = keys;
-  var labelMap = { contacts: '연락처', messages: '문자·대화', calls: '통화 기록', twitter: '트위터', insta: '인스타', onlyfans: 'OnlyFans', live: '라이브', blind: '블라인드', everytime: '에브리타임', kkangton: '깡통', fantalk: '팬톡', profile: '내 프로필' };
+  var labelMap = { contacts: '연락처', messages: '문자·대화', calls: '통화 기록', twitter: '트위터', insta: '인스타', onlyfans: 'OnlyFans', live: '라이브', blind: '블라인드', everytime: '에브리타임', kkangton: '깡통', fantalk: '팬톡', cycle: '주기', hypno: '최면', profile: '내 프로필' };
   var names = keys.map(function(k) {
     if (labelMap[k]) return labelMap[k];
     return k;
@@ -7194,6 +8195,8 @@ function doSelectiveReset() {
     if (k === 'blind') { phoneData.community = phoneData.community || {}; phoneData.community.blind = { posts: [], board: 'hot' }; if (_commOpenId && _commOpenId.app === 'blind') _commOpenId = null; }
     if (k === 'everytime') { phoneData.community = phoneData.community || {}; phoneData.community.everytime = { posts: [], board: 'hot' }; if (_commOpenId && _commOpenId.app === 'everytime') _commOpenId = null; }
     if (k === 'fantalk') { phoneData.fanTalk = null; _ftOpen = {}; _ftQuote = null; _ftView = 'list'; }
+    if (k === 'cycle') { phoneData.cycle = null; try { _kpSyncCyclePrompt(); } catch (e) {} }
+    if (k === 'hypno') { phoneData.hypno = null; try { _kpSyncHypnoPrompt(); } catch (e) {} }
     if (k === 'kkangton') { phoneData.community = phoneData.community || {}; phoneData.community.kkangton = { posts: [], board: 'general' }; if (_commOpenId && _commOpenId.app === 'kkangton') _commOpenId = null; }
     if (k === 'profile') { // 내 프로필: 사진·배경 메타키 + 상태메시지
       _removeMeta(_META_KEY_AVATAR);
@@ -7830,6 +8833,407 @@ function _kpRecentCallCtx(name, maxCalls, cap) {
   } catch (e) { return ''; }
 }
 // 격리 모드에서 프롬프트에 끼울 캐릭터/상황 블록. name 있으면 그 연락처 카드도 포함.
+// #[Memoria] ── Memoria(장기기억 확장) 요약 연동 ─────────────────
+// Memoria가 메인 채팅용으로 실리태번에 넘긴 요약 글(extensionPrompts의 memoria_archive + memoria_ledger)을
+// 문자·전화·단톡·SNS 프롬프트에도 넣는다. 경량 호출일 때만(파이프라인 호출엔 실리태번이 이미 넣음).
+// '## 항목'마다 순위를 매겨 한도를 넘으면 낮은 순위 줄부터 뺀다.
+// 순위 0 항상 뺌 · 1 먼저 뺌 · 2 그다음(줄거리 → 세계 설정 → 비밀, 목록에 없는 항목은 2.5) · 3 끝까지 남김
+// [항목 이름 앞부분, 순위, 설정에 보일 이름]
+var _KP_MEM_RANK = [
+  ['Direction', 0, '연출 지시'],
+  ['Source Excerpts', 1, '문서 발췌'], ['Original Lines', 1, '옛 원문'], ['Voices', 1, '말투 샘플'], ['Recalled Chapter', 1, '회상 챕터'],
+  ['Recalled', 1, '회상'], ['Quiet Misreadings', 1, '오해'], ['Notable Items', 1, '물건'],
+  ['Story So Far', 2, '지난 줄거리'], ['Turning Points', 2, '전환점'], ['Key Past Moments', 2, '주요 순간'],
+  ['Canon', 2.3, '세계 설정'],
+  ['Hidden Knowledge', 2.6, '숨은 사실'], ['Still Secret', 2.6, '비밀'], ['Pledges', 2.6, '약속·비밀'], ['Broken', 2.6, '깨진 약속'], ['On Their Minds', 2.6, '속마음'],
+  ['Scene Now', 3, '지금 장면'], ['People in the Scene', 3, '장면 속 인물'], ['Status Board', 3, '상태'], ['Promises with a Date', 3, '날짜 약속'],
+  ['Cast', 3, '인물'], ['Bonds', 3, '관계'], ['Between Them', 3, '지금 사이'], ['How They Address', 3, '호칭'], ['Back in the Scene', 3, '다시 등장']
+];
+var _KP_MEM_CHRONO = /^(Story So Far|Turning Points|Key Past Moments)/; // 오래된 줄이 위 — 위부터 뺌
+// 설정(봇별, 없으면 예전 공통 값): memUse 켜기, memMax 폰에 넣을 최대 토큰
+function _kpMemCfg() { return { on: _kpBotGet('memUse') === true, max: Math.max(300, Math.min(40000, Math.round(Number(_kpBotGet('memMax')) || 2000))) }; }
+// Memoria 상태: none 없음 · off 꺼짐 · ok
+function _kpMemState() {
+  try { var c = _getCtx() || ST, m = c && c.extensionSettings && c.extensionSettings.memoria; return !m ? 'none' : m.enabled === false ? 'off' : 'ok'; } catch (e) { return 'none'; }
+}
+// Memoria가 지금 넣고 있는 요약 글(감싸는 태그 줄은 뺌). 실리태번이 채팅마다 extensionPrompts를 새로 만들어서 매번 새 컨텍스트로 읽음
+function _kpMemRaw() {
+  try {
+    var ep = ((_getCtx() || ST || {}).extensionPrompts) || {};
+    return [ep.memoria_archive, ep.memoria_ledger].map(function (x) { return x && typeof x.value === 'string' ? x.value : ''; }).join('\n')
+      .split('\n').filter(function (l) { return !/^\s*<\/?memoria[\w-]*>\s*$/.test(l); }).join('\n').trim();
+  } catch (e) { return ''; }
+}
+// 요약을 max 토큰에 맞춤. focus(문자·전화 상대) 이름이 든 줄은 같은 순위 안에서 맨 나중에 뺌.
+// 첫 '##' 앞의 Memoria 사용 안내는 빼고 폰용 안내 한 줄로 바꿈.
+// 반환 { text, used, stats: [{ label, n 전체 줄, k 들어간 줄 }] } — stats는 Memoria 순서 그대로
+function _kpMemFit(raw, max, focus) {
+  var secs = [], cur = null;
+  String(raw || '').split('\n').forEach(function (l) {
+    if (/^##\s/.test(l)) {
+      var nm = l.replace(/^##\s+/, ''), r = 2.5, lb = nm.split(' (')[0].split(' —')[0];
+      for (var i = 0; i < _KP_MEM_RANK.length; i++) if (nm.indexOf(_KP_MEM_RANK[i][0]) === 0) { r = _KP_MEM_RANK[i][1]; lb = _KP_MEM_RANK[i][2]; break; }
+      cur = { head: '### ' + nm, rank: r, label: lb, chrono: _KP_MEM_CHRONO.test(nm), items: [] };
+      secs.push(cur);
+    } else if (cur && l.trim()) {
+      if (/^\s/.test(l) && cur.items.length) cur.items[cur.items.length - 1] += '\n' + l; // 들여쓴 줄은 앞 항목에 붙임
+      else cur.items.push(l);
+    }
+  });
+  var all = secs.filter(function (x) { return x.items.length; });
+  secs = all.filter(function (x) { return x.rank > 0; });
+  var units = [], total = 0;
+  secs.forEach(function (x) {
+    x.keep = x.items.map(function () { return true; });
+    x.ht = _kpTokEst(x.head) + 1; total += x.ht;
+    x.items.forEach(function (it, i) {
+      var t = _kpTokEst(it) + 1; total += t;
+      units.push({ x: x, i: i, t: t, tier: Math.floor(x.rank), sub: x.rank - Math.floor(x.rank), hit: focus && it.indexOf(focus) >= 0 ? 1 : 0, pos: x.chrono ? i : x.items.length - i });
+    });
+  });
+  units.sort(function (a, b) { return a.tier - b.tier || a.hit - b.hit || a.sub - b.sub || a.pos - b.pos; });
+  for (var u = 0; u < units.length && total > max; u++) {
+    var o = units[u]; o.x.keep[o.i] = false; total -= o.t;
+    if (!o.x.keep.some(Boolean)) total -= o.x.ht; // 줄이 다 빠진 항목은 제목도 뺌
+  }
+  var text = secs.map(function (x) {
+    var its = x.items.filter(function (_, i) { return x.keep[i]; });
+    return its.length ? x.head + '\n' + its.join('\n') : '';
+  }).filter(Boolean).join('\n');
+  return { text: text, used: text ? _kpTokEst(text) : 0, stats: all.map(function (x) { return { label: x.label, n: x.items.length, k: x.keep ? x.keep.filter(Boolean).length : 0 }; }) };
+}
+// 폰 프롬프트용 블록(켜져 있고 경량 호출일 때만)
+function _kpMemBlock(focus) {
+  try {
+    var cfg = _kpMemCfg();
+    if (!cfg.on || _kpTransport(false) === 'pipeline') return '';
+    var raw = _kpMemRaw(); if (!raw) return '';
+    var f = _kpMemFit(raw, cfg.max, focus);
+    if (!f.text) return '';
+    try { _kpLog('맥락', 'Memoria 요약 ' + _kpTokEst(raw) + ' → ' + f.used + '토큰' + (focus ? ' (' + focus + ' 우선)' : '')); } catch (e) {}
+    return '## STORY MEMORY (long-term memory of this roleplay, kept by the Memoria extension — reference only. People know only what they witnessed or were told. Marks like "day 12", "D-2", "not witnessed by" are notes: never write them.)\n' + f.text + '\n\n';
+  } catch (e) { return ''; }
+}
+function kpMemToggle() { _kpBotSet('memUse', !_kpMemCfg().on); try { _rSettingsKeep(); } catch (e) {} }
+function kpMemSetMax(v) { _kpBotSet('memMax', Math.max(300, Math.min(40000, Math.round(Number(v) || 2000)))); try { _rSettingsKeep(); } catch (e) {} }
+// 설정 › 일반 › 📜 채팅 칸(Memoria가 깔려 있고 채팅 내용 인지가 켜졌을 때만)
+function _kpMemSettingsHtml() {
+  var st = _kpMemState(); if (st === 'none') return '';
+  var cfg = _kpMemCfg(), raw = st === 'ok' ? _kpMemRaw() : '', all = raw ? _kpTokEst(raw) : 0, f = raw && cfg.on ? _kpMemFit(raw, cfg.max, null) : null;
+  var desc = st === 'off' ? 'Memoria가 꺼져 있어요 (Memoria 설정에서 켜면 써요)'
+    : !raw ? '아직 Memoria 요약이 없어요 (이 채팅 기록이 쌓이면 생겨요)'
+    : f ? '지금 요약 약 ' + all.toLocaleString() + '토큰 → 폰엔 약 ' + f.used.toLocaleString() + '토큰 넣어요'
+    : 'Memoria가 메인 채팅에 넣는 요약을 문자·전화·단톡·SNS에도 넣어요 (지금 약 ' + all.toLocaleString() + '토큰)';
+  // 들어가는 요약: 항목마다 들어가는 줄 수(일부만이면 k/n, 빠지면 ✕)
+  var chips = f ? f.stats.map(function (x) {
+    var c = x.k === x.n ? 'in' : x.k ? 'part' : 'out';
+    return '<span class="kp-mem-chip ' + c + '">' + escapeHtml(x.label) + ' <b>' + (c === 'in' ? x.n : c === 'part' ? x.k + '/' + x.n : '✕') + '</b></span>';
+  }).join('') : '';
+  return '<div class="settings-item kp-sub"><div><div class="settings-label">🧠 Memoria 요약 같이 넣기</div><div class="settings-desc">' + desc + '</div></div>' +
+      '<div class="toggle ' + (cfg.on ? 'on' : '') + '" onclick="kpMemToggle()"></div></div>' +
+    (cfg.on ? '<div class="settings-item kp-sub"><div><div class="settings-label">요약 최대 토큰</div><div class="settings-desc">넘치면 덜 중요한 항목부터 빠져요 (지금 장면·인물·관계는 끝까지 남김)</div></div>' +
+      _kpNumBox('kp-mem-max', cfg.max, 300, 40000, '토큰', 'kpMemSetMax(this.value)') + '</div>' : '') +
+    (f && f.stats.length ? '<div class="settings-item kp-sub" style="flex-direction:column;align-items:stretch;gap:6px">' +
+      '<div><div class="settings-label">📋 들어가는 요약</div><div class="settings-desc">숫자 = 들어가는 줄 수 · ✕ = 빠짐 (연출 지시는 메인 답장용이라 늘 빠져요) · 문자·전화는 그 상대가 나오는 줄을 먼저 남겨요</div></div>' +
+      '<div class="kp-mem-chips">' + chips + '</div>' +
+      '<details class="kp-voice-fold"><summary>글 그대로 보기 <span>(SNS·단톡 기준)</span></summary><pre class="kp-mem-pre">' + escapeHtml(f.text) + '</pre></details>' +
+    '</div>' : '');
+}
+
+// #[카드] ── 인물 요약 · 세계관 요약 (토큰 절약) ─────────────────
+// 나·연락처·월드인포 원문을 한 번 짧게 요약해 저장하고, 폰 프롬프트엔 원문 대신 요약을 넣는다.
+// 설정(봇별, 기본 켬): cardUse = 💾 절약 모드(일반 › 🧾 요약) 하나로 인물·세계관 요약을 같이 켜고 끔
+//   문자·전화 = 나 + 그 사람 요약 · SNS·커뮤 = 세계관 요약(고른 월드인포 전체, 연락처 아닌 인물 포함). 따로 요약하는 인물은 나·연락처뿐
+// 보기·고치기: 연락처 = 연락처 › 프로필 설정 · 나·세계관 = 설정 › 일반 › 🧾 요약. 요약 프롬프트 = 설정 › 프롬프트(globalCfg.sumTplP·sumTplW, 비우면 기본)
+// 저장: extension_settings.kkang_phone.pcards[키] = { n 이름, h 원문 해시, t 요약 글, e 직접 고침, at 만든 시각 }
+//   키: 연락처 = 봇키|이름 · 나 = u|원문 해시 · 세계관 = w|봇키
+// 원문이 바뀌면(해시 다름) 다시 만든다. 직접 고친 요약은 원문이 바뀌어도 그대로 쓴다. 저장된 요약은 원문 길이와 상관없이 쓴다.
+// 요약이 없고 원문이 길면 프롬프트에 자리표시(⟦KPCARD:이름⟧ · ⟦KPWORLD:⟧)를 넣고, generate()가 보내기 직전에 만들어 채운다.
+var _KP_CARD_MIN = 900;     // 요약이 없을 때 원문이 이보다 짧으면 원문 그대로
+var _KP_WORLD_MIN = 3000;
+var _kpPhRaw = {};          // 자리표시 → 요약을 못 만들면 대신 넣을 원문
+var _kpCardBusy = {}, _kpCardFail = {}, _kpSumBusy = false;
+function _kpCardOn() { return _kpBotGet('cardUse') !== false; }
+function _kpWorldSumOn() { return _kpCardOn(); }
+function _kpCards() {
+  var s = _kpExtStore(); if (!s) return null;
+  if (!s.pcards || typeof s.pcards !== 'object') s.pcards = {};
+  return s.pcards;
+}
+function _kpHash(s) {
+  s = String(s || ''); var h = 5381;
+  for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36) + '.' + s.length.toString(36);
+}
+// 요약 원문: 나 = 페르소나 설명 · 연락처 = 월드인포 관련 항목 전부(없으면 캐릭터 카드 전체). 같은 원문이 이어지면 치환 결과를 다시 씀
+var _kpSrcMemo = { k: null, out: '' };
+function _kpCardSrc(name) {
+  var t = name === '__user__' ? String(_charCardText('__user__') || '')
+    : (_kpWIEntriesForName(name).join('\n') || String(_charCardText(name) || ''));
+  var k = _kpUN() + '\u0000' + t;
+  if (_kpSrcMemo.k !== k) _kpSrcMemo = { k: k, out: _kpSubst(t).trim().slice(0, 24000) };
+  return _kpSrcMemo.out;
+}
+function _kpCardKey(name, src) { return name === '__user__' ? 'u|' + _kpHash(src) : (_charKey() || 'chat') + '|' + name; }
+function _kpCardOk(c, h) { return !!(c && c.t && (c.e || c.h === h)); }
+function _kpCardFailed(key, h) { return Date.now() - (_kpCardFail[key + h] || 0) < 600000; } // 실패 후 10분은 원문
+// 인물 칸 글: 요약 → (아직 없고 원문이 길면) 자리표시 → (끔·짧은 원문·실패 직후) 원문
+function _kpWho(name, raw) {
+  if (!_kpCardOn()) return raw;
+  var src = _kpCardSrc(name); if (!src) return raw;
+  var key = _kpCardKey(name, src), h = _kpHash(src), c = (_kpCards() || {})[key];
+  if (_kpCardOk(c, h)) return c.t;
+  if (src.length < _KP_CARD_MIN || _kpCardFailed(key, h)) return raw;
+  _kpPhRaw['CARD:' + name] = raw;
+  return '⟦KPCARD:' + name + '⟧';
+}
+function _kpWorldKey() { return 'w|' + (_charKey() || 'chat'); }
+// 세계관 요약 원문: 고른 월드인포 항목 전부(연락처 필터·토큰 한도 없이 → 연락처가 늘어도 다시 안 만듦), 없으면 캐릭터 카드
+function _kpWorldSrc() {
+  var t = (_kpWICache.entries || []).map(function (e) { return (e.comment ? '[' + e.comment + '] ' : '') + String(e.content || '').trim(); }).join('\n\n');
+  return (t || String(_charCardText('') || '')).trim().slice(0, 40000);
+}
+function _kpWorldOr(raw) {
+  if (!_kpWorldSumOn()) return raw;
+  var src = _kpWorldSrc(); if (!src) return raw;
+  var key = _kpWorldKey(), h = _kpHash(src), c = (_kpCards() || {})[key];
+  if (_kpCardOk(c, h)) return c.t;
+  if (raw.length < _KP_WORLD_MIN || _kpCardFailed(key, h)) return raw;
+  _kpPhRaw['WORLD:'] = raw;
+  return '⟦KPWORLD:⟧';
+}
+// 요약 프롬프트 기본값(설정 › 프롬프트에서 고침). 맨 아래 Language·Length 줄 = 언어·길이
+var _KP_SUM_TPL_P = [
+  'Summarize the PERSON above from the SOURCE below into a short PHONE CARD.',
+  'Another AI will get only this card, never the source, while it runs a smartphone roleplay with this person in it. Keep everything it needs to keep them in character.',
+  '',
+  'Keep:',
+  '- Who they are: age, job or role, where they belong, looks in a few words.',
+  '- Relationships: who they are to {{user}} and to the other main people, one short line each.',
+  '- Personality: core traits, wants and fears, how they act when happy, angry, jealous or flustered.',
+  '- Speech: tone, politeness level, how they address {{user}}, nicknames, catchphrases, dialect, emoji and texting habits.',
+  '- Facts the story depends on: secrets, promises, shared history with {{user}}.',
+  '',
+  'Leave out:',
+  '- Long backstory, scene writing, narrator rules, status-window formats, stat blocks.',
+  '- Details about other people beyond their relationship with this person.',
+  '- Anything the source does not say. Do not invent.',
+  '',
+  "Format: short plain lines, no headings, no markdown. End with 2 sample lines of their speech, copied from the source when it has any, in the source's own language.",
+  '',
+  'Language: English',
+  'Length: at most 200 tokens'
+].join('\n');
+var _KP_SUM_TPL_W = [
+  'Condense the SOURCE below into a WORLD DIGEST.',
+  'Another AI will get only this digest, never the source, when it writes social media posts, comments and group chats by people living in this world.',
+  '',
+  'Keep:',
+  '- Setting: the world, era, place, culture, technology, and rules that shape daily life.',
+  '- What people would talk about online: groups, schools, companies, places, events, rumors, slang.',
+  '- Cast: one line per named character: name, age or role, personality in a few words, relation to {{user}} if stated.',
+  '- Every proper noun (names, places, groups) exactly as written in the source.',
+  '',
+  'Leave out:',
+  '- Narrator rules, status-window formats, stat blocks, long histories.',
+  '- Anything the source does not say. Do not invent.',
+  '',
+  'Format: "Setting:" lines first, then "Cast:" lines. Short plain lines, no markdown.',
+  '',
+  'Language: English',
+  'Length: at most 500 tokens'
+].join('\n');
+function _kpSumTpl(k) { var g = _kpGlobalCfg() || {}, v = String(g[k === 'w' ? 'sumTplW' : 'sumTplP'] || '').trim(); return v || (k === 'w' ? _KP_SUM_TPL_W : _KP_SUM_TPL_P); }
+function _kpCardPrompt(name, src) {
+  var me = name === '__user__';
+  return 'PERSON: ' + (me ? _kpUN() + ' (the user who owns the phone; the phone AI talks to them, never as them)' : name) + '\n\n' +
+    _kpSubst(_kpSumTpl('p')) + '\n\nSOURCE:\n' + src + '\n\nFollow the rules above. Write only the card.';
+}
+function _kpWorldPrompt(src) {
+  return _kpSubst(_kpSumTpl('w')) + '\n\nSOURCE:\n' + src + '\n\nFollow the rules above. Write only the digest.';
+}
+function _kpCardClean(t) {
+  t = String(t || '').replace(/<think[\s\S]*?<\/think>/gi, '').replace(/```[a-z]*\n?/gi, '')
+    .replace(/^\s*(phone\s*card|card|world\s*digest)\s*[:：]\s*/i, '').trim();
+  return t.slice(0, 8000);
+}
+function _kpCardPrune(store) {
+  var ks = Object.keys(store); if (ks.length <= 200) return;
+  ks.sort(function (a, b) { return (store[a].at || 0) - (store[b].at || 0); });
+  ks.slice(0, ks.length - 200).forEach(function (k) { if (!store[k].e) delete store[k]; });
+}
+// 저장된 카드가 원문(h)과 맞으면 그대로, 아니면 한 번 만들어 저장. 같은 카드를 동시에 두 번 만들지 않음
+async function _kpCardBuild(key, h, n, label, prompt, force) {
+  var store = _kpCards(); if (!store) return '';
+  if (!force && _kpCardOk(store[key], h)) return store[key].t;
+  if (!force && _kpCardFailed(key, h)) return '';
+  if (_kpCardBusy[key]) return _kpCardBusy[key];
+  var job = (async function () {
+    showToast(label + ' 만드는 중… (한 번만)');
+    var out = '';
+    try { out = _kpCardClean(await generate({ user_input: prompt, tag: label })); } catch (e) {}
+    if (out.length < 40) { _kpCardFail[key + h] = Date.now(); _kpLog('카드', label + ' 실패 → 원문 사용'); return ''; }
+    store[key] = { n: n, h: h, t: out, at: Date.now() };
+    _kpCardPrune(store); _saveExtSettings();
+    _kpLog('카드', label + ' → 약 ' + _kpTokEst(out) + '토큰');
+    return out;
+  })();
+  _kpCardBusy[key] = job;
+  try { return await job; } finally { delete _kpCardBusy[key]; }
+}
+function _kpCardMake(name, force) {
+  var src = _kpCardSrc(name); if (!src) return Promise.resolve('');
+  return _kpCardBuild(_kpCardKey(name, src), _kpHash(src), name, '📇 ' + (name === '__user__' ? '내 페르소나' : name) + ' 요약', _kpCardPrompt(name, src), force);
+}
+function _kpWorldMake(force) {
+  var src = _kpWorldSrc(); if (!src) return Promise.resolve('');
+  return _kpCardBuild(_kpWorldKey(), _kpHash(src), '', '🌍 세계관 요약', _kpWorldPrompt(src), force);
+}
+// 프롬프트의 자리표시를 카드·요약으로 채움(못 만들면 원문)
+async function _kpFillPh(prompt) {
+  var re = /⟦KP(CARD|WORLD):([^⟧]*)⟧/g, seen = {}, list = [], m;
+  while ((m = re.exec(prompt))) if (!seen[m[0]]) { seen[m[0]] = 1; list.push(m); }
+  for (var i = 0; i < list.length; i++) {
+    var kind = list[i][1], nm = list[i][2], txt = '';
+    try { txt = kind === 'WORLD' ? await _kpWorldMake() : await _kpCardMake(nm); } catch (e) {}
+    prompt = prompt.split(list[i][0]).join(txt || _kpPhRaw[kind + ':' + nm] || '');
+  }
+  return prompt;
+}
+// 월드인포 캐시가 다 불러와질 때까지 기다림(월드인포 켰을 때만, 최대 5초)
+async function _kpWIReady() {
+  if (!(phoneData.settings && phoneData.settings.useWorldInfo === true)) return;
+  try { await _kpLoadWICache(); } catch (e) {}
+  for (var i = 0; i < 50 && _kpWICache.loading; i++) await new Promise(function (r) { setTimeout(r, 100); });
+}
+// 원문에 그 사람 이름이 나오는지(봇 설명 전체가 원문일 때, 안 나오는 사람은 자동으로 안 만듦)
+function _kpSrcHas(src, name) { var n = String(name || '').replace(/\s+/g, ''); return !!n && String(src || '').replace(/\s+/g, '').indexOf(n) >= 0; }
+// 자동으로 만들 요약 목록: 나 + 연락처 중 원문이 길고 이름이 나오는데 요약이 없는 사람 · 세계관('', 월드인포 켰을 때)
+function _kpSumTodo() {
+  var store = _kpCards() || {}, out = [];
+  if (!_kpCardOn()) return out;
+  ['__user__'].concat(phoneData.contacts || []).forEach(function (n) {
+    var src = _kpCardSrc(n);
+    if (src.length < _KP_CARD_MIN || (n !== '__user__' && !_kpSrcHas(src, n))) return;
+    if (!_kpCardOk(store[_kpCardKey(n, src)], _kpHash(src))) out.push(n);
+  });
+  if (phoneData.settings.useWorldInfo === true) {
+    var ws = _kpWorldSrc();
+    if (ws.length >= _KP_WORLD_MIN && !_kpCardOk(store[_kpWorldKey()], _kpHash(ws))) out.push('');
+  }
+  return out;
+}
+// 지금 쓰는 요약(원문과 맞거나 직접 고친 것). w = 이름 · '' = 세계관
+function _kpSumGet(w) {
+  var src = w === '' ? _kpWorldSrc() : _kpCardSrc(w); if (!src) return null;
+  var c = (_kpCards() || {})[w === '' ? _kpWorldKey() : _kpCardKey(w, src)];
+  return _kpCardOk(c, _kpHash(src)) ? c : null;
+}
+// 요약 직접 저장(비우면 지움). 고친 요약은 원문이 바뀌어도 그대로
+function _kpSumSet(w, v) {
+  var store = _kpCards(); if (!store) return;
+  var src = w === '' ? _kpWorldSrc() : _kpCardSrc(w), key = w === '' ? _kpWorldKey() : _kpCardKey(w, src), c = store[key];
+  v = String(v || '').trim();
+  if (!v) { if (!c) return; delete store[key]; }
+  else if (c && c.t === v) return;
+  else store[key] = { n: w, h: _kpHash(src), t: v, e: true, at: Date.now() };
+  _saveExtSettings();
+}
+function kpSumEdit(w, v) { _kpSumSet(w, v); showToast(String(v || '').trim() ? '요약 저장됨' : '요약 지움'); }
+async function _kpSumRun(w, force) { await _kpWIReady(); return w === '' ? _kpWorldMake(force) : _kpCardMake(w, force); }
+function _kpSumRedraw() { if (currentScreen === 'settings') { _rSettingsKeep(); _kpForcePaint(); } }
+// 나·세계관 요약 (다시) 만들기 — 설정 › 일반 › 🧾 요약 (만드는 동안 줄에 '만드는 중…')
+async function kpSumMake(w) {
+  if (_kpSumBusy) { showToast('요약 만드는 중이에요'); return; }
+  _kpSumBusy = true; _kpSumRedraw();
+  var out = '';
+  try { out = await _kpSumRun(w, true); } catch (e) {} finally { _kpSumBusy = false; }
+  showToast(out ? '요약했어요' : '요약하지 못했어요', out ? undefined : 'error');
+  _kpSumRedraw();
+}
+// 없는 요약 한꺼번에 만들기(💾 절약 모드를 켤 때)
+async function kpSumMakeAll() {
+  if (_kpSumBusy) return;
+  _kpSumBusy = true;
+  var ok = 0, list = [];
+  try {
+    await _kpWIReady();
+    list = _kpSumTodo();
+    for (var i = 0; i < list.length; i++) { try { if (await _kpSumRun(list[i])) ok++; } catch (e) {} }
+  } finally { _kpSumBusy = false; }
+  if (list.length) showToast('요약 ' + ok + '/' + list.length + '개 만들었어요', ok ? undefined : 'error');
+  _kpSumRedraw();
+}
+function kpCardToggle() { var on = !_kpCardOn(); _kpBotSet('cardUse', on); if (on) kpSumMakeAll(); _rSettingsKeep(); }
+// 프로필 설정 창의 📇 인물 요약 자동 만들기(창은 그대로, 글칸만 채움)
+async function kpContactSumMake(name) {
+  if (_kpSumBusy) { showToast('요약 만드는 중이에요'); return; }
+  var b = _kpEl('kp-sum-btn'), bh = b ? b.innerHTML : '';
+  if (b) { b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 요약하는 중…'; }
+  _kpSumBusy = true;
+  var out = '';
+  try { out = await _kpSumRun(name, true); } catch (e) {} finally { _kpSumBusy = false; }
+  if (b) { b.disabled = false; b.innerHTML = bh; }
+  var ta = _kpEl('inp-contact-sum');
+  if (out && ta) ta.value = out;
+  _kpForcePaint();
+  showToast(out ? '요약했어요' : '요약하지 못했어요', out ? undefined : 'error');
+}
+// 🧾 요약 목록 한 줄: 아이콘 · 이름 · 상태(약 N토큰 / 없음) · 오른쪽 만들기. 요약이 있으면 눌러서 펼쳐 고치기
+function _kpSumLine(ic, title, sub, right) {
+  return '<span class="kp-sum-ic">' + ic + '</span><div class="kp-sum-tx"><b>' + title + '</b><span>' + sub + '</span></div>' + (right || '');
+}
+function _kpSumRowHtml(w, ic, title, note) {
+  var c = _kpSumGet(w), sw = "'" + safeJs(w) + "'", nt = note ? ' · ' + note : '';
+  var short = !c && (w === '' ? _kpWorldSrc().length < _KP_WORLD_MIN : _kpCardSrc(w).length < _KP_CARD_MIN);
+  if (!c) return '<div class="kp-sum-row">' + _kpSumLine(ic, title, (_kpSumBusy ? '만드는 중…' : short ? '원문이 짧아서 그대로 보내요' : '아직 없어요') + nt,
+    _kpSumBusy ? '' : '<button class="kp-sum-mk" onclick="kpSumMake(' + sw + ')">만들기</button>') + '</div>';
+  return '<details class="kp-sum-row"><summary>' + _kpSumLine(ic, title, '약 ' + _kpTokEst(c.t).toLocaleString() + '토큰' + (c.e ? ' · 고침' : '') + nt, '<i class="fas fa-chevron-down kp-sum-chev"></i>') + '</summary>' +
+    '<textarea class="modal-textarea" rows="6" onchange="kpSumEdit(' + sw + ',this.value)">' + escapeHtml(c.t) + '</textarea>' +
+    '<button class="kp-sum-mk" onclick="kpSumMake(' + sw + ')"' + (_kpSumBusy ? ' disabled' : '') + '><i class="fas fa-rotate"></i> 다시 만들기</button></details>';
+}
+// 설정 › 일반 › 🧾 요약: 💾 절약 모드 → 세계관(월드인포 켠 봇만) · 나 요약 줄 · 연락처 현황(고치기는 프로필 설정)
+function _kpSumSecHtml() {
+  var on = _kpCardOn();
+  var html = '<div class="kp-set-sec">🧾 요약</div>' +
+    '<div class="settings-item"><div><div class="settings-label">💾 절약 모드</div><div class="settings-desc">원문 대신 짧은 요약을 보내 토큰을 아껴요 · 요약은 폰 연결로 한 번만 만들어요</div></div>' +
+    '<div class="toggle ' + (on ? 'on' : '') + '" onclick="kpCardToggle()"></div></div>';
+  if (!on) return html;
+  var cs = phoneData.contacts || [];
+  var done = cs.filter(function (n) { return _kpSumGet(n); }).length, wi = phoneData.settings.useWorldInfo === true;
+  return html + '<div class="settings-item kp-sub kp-sum-list">' +
+    (wi ? _kpSumRowHtml('', '🌍', '세계관', 'SNS·커뮤용') : '') +
+    (_kpCardSrc('__user__') ? _kpSumRowHtml('__user__', '🙋', '나 (' + escapeHtml(_kpUN()) + ')', '')
+      : '<div class="kp-sum-row">' + _kpSumLine('🙋', '나', '페르소나 설명이 비어 있어요') + '</div>') +
+    '<div class="kp-sum-row">' + _kpSumLine('👤', '연락처 인물 ' + done + '/' + cs.length + '명', '📞 연락처 › 이름 › 프로필 설정에서 보고 고쳐요') + '</div>' +
+    '<div class="settings-desc kp-sum-note">' + (wi ? '문자·전화엔 나 + 그 사람 요약, SNS·커뮤엔 세계관 요약을 보내요 · 따로 요약하는 인물은 연락처에 등록된 사람뿐이고, 나머지 인물은 세계관 요약에 들어가요 · 요약 방식(언어·길이)은 📝 프롬프트 › 🧾 자동 요약 프롬프트에서 고쳐요'
+      : '문자·전화엔 나 + 그 사람 요약만 보내요 · 따로 요약하는 인물은 연락처에 등록된 사람뿐이에요 · 요약 방식(언어·길이)은 📝 프롬프트 › 🧾 자동 요약 프롬프트에서 고쳐요') + '</div>' +
+  '</div>';
+}
+// 최근 폰 요청(설정 › 연결·번역 맨 아래): 새것부터 30개, 새로고침하면 비움. 인물·채팅·월드·기억 = 프롬프트의 ## 칸 크기
+var _kpReqLog = [];
+function _kpReqNote(tag, p) {
+  p = String(p || '');
+  var parts = [['인물', '## WHO'], ['채팅', '## CURRENT STORY'], ['월드', '## WORLD INFO'], ['기억', '## STORY MEMORY']].map(function (m) {
+    var i = p.indexOf(m[1]); if (i < 0) return null;
+    var ends = [p.indexOf('\n## ', i + 3), p.indexOf('\n[BEGIN RESPONSE]', i), p.length].filter(function (x) { return x > i; });
+    return [m[0], _kpTokEst(p.slice(i, Math.min.apply(null, ends)))];
+  }).filter(Boolean);
+  _kpReqLog.unshift({ at: Date.now(), tag: String(tag || '📱 기타'), tok: _kpTokEst(p), parts: parts });
+  if (_kpReqLog.length > 30) _kpReqLog.length = 30;
+}
+function _kpReqLogHtml() {
+  var rows = _kpReqLog.map(function (r) {
+    var d = new Date(r.at), tm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    return '<div class="kp-req-row"><div><b>' + escapeHtml(r.tag) + '</b><span>' + tm +
+      (r.parts.length ? ' · ' + r.parts.map(function (x) { return x[0] + ' ' + x[1].toLocaleString(); }).join(' · ') : '') + '</span></div>' +
+      '<em>' + r.tok.toLocaleString() + '</em></div>';
+  }).join('');
+  return '<div class="kp-set-sec">📊 최근 폰 요청</div>' +
+    '<div class="settings-item" style="flex-direction:column;align-items:stretch;gap:6px"><div class="settings-desc" style="margin:0">' +
+      (rows ? '새것부터 최대 30개 · 오른쪽 숫자 = 보낸 글 약 토큰 · 새로고침하면 비워져요' : '아직 없어요 · 문자·전화·SNS를 쓰면 여기 쌓여요') + '</div>' +
+      (rows ? '<div class="kp-req-list">' + rows + '</div>' : '') + '</div>';
+}
 function _isolatedCtxBlock(name) {
   if (!_isIsolated()) return '';
   var s = (phoneData && phoneData.settings) || {};
@@ -7841,31 +9245,30 @@ function _isolatedCtxBlock(name) {
   if (!name && s.useWorldInfo === true) {
     var world = _kpWIAll(); // 체크한 항목 중 연락처 인물·핵심 설정을 최대 토큰 안에서 통째로
     if (!world) { var cardAll = _charCardText(''); if (cardAll) world = String(cardAll).slice(0, 8000); }
-    if (world) out += '## WORLD INFO (full setting & cast — ground truth; keep everyone consistent, do NOT invent unrelated lore/genre)\n' + world.trim() + '\n\n';
+    if (world) out += '## WORLD INFO (setting & cast — ground truth; keep everyone consistent, do NOT invent unrelated lore/genre)\n' + _kpWorldOr(world.trim()) + '\n\n';
   }
   var parts = [];
   var uc = _charCardText('__user__');
-  if (uc) parts.push('[' + _kpUN() + ' — the user / phone owner] ' + _kpSubst(uc).replace(/\s+/g, ' ').trim().slice(0, 500));
+  if (uc) parts.push('[' + _kpUN() + ' — the user / phone owner] ' + _kpWho('__user__', _kpSubst(uc).replace(/\s+/g, ' ').trim().slice(0, 500)));
   if (name && name !== '__user__') {
     // 시뮬·다인봇: 인물 외형·말투는 카드 description(다인봇은 보통 '내레이터 시스템')이 아니라
     // 연결된 월드인포의 '그 인물 전용 엔트리'에 있다. 이름 적합도로 그 엔트리를 골라 페르소나로 쓴다.
     var persona = _kpWIPersona(name, 2000);
     if (persona) {
-      parts.push('[' + name + '] ' + persona.replace(/\s+/g, ' ').trim());
+      parts.push('[' + name + '] ' + _kpWho(name, persona.replace(/\s+/g, ' ').trim()));
     } else {
       var cc = _charCardText(name); // 폴백: 1인봇·내장 로어북
-      if (cc) parts.push('[' + name + '] ' + String(cc).replace(/\s+/g, ' ').trim().slice(0, 600));
+      if (cc) parts.push('[' + name + '] ' + _kpWho(name, String(cc).replace(/\s+/g, ' ').trim().slice(0, 600)));
     }
   }
   if (parts.length) out += '## WHO (character reference — keep them strictly in-character)\n' + parts.join('\n') + '\n\n';
   // '채팅 내용 인지' ON: 현재 롤플레이 상황을 폰이 알도록(예: 봇이 "뭐 사와" 했던 맥락). 끄면 생략(더 저렴·폰만의 세계).
   if (s.chatAware !== false) {
-    // 채팅 인지량 = 최신 N챗만.
-    // (Infinity 캡 → _compactStory 길이 제한 무력화). 긴 메시지면 토큰 커질 수 있음(설정에 안내).
-    var nMsgs = Math.max(1, Math.min(30, Number(s.chatCtxMsgs) || 3));
-    var trim = s.chatCtxMode !== 'full'; // 기본 = 잘라서 읽기
-    var story = _compactStory(nMsgs, Infinity, Infinity, trim ? _KP_CTX_TRIM_TAIL : 0);
-    try { _kpLog('맥락', '메인 채팅 ' + nMsgs + '챗(' + (trim ? '잘라서' : '전부') + ') → ' + story.length + '자'); } catch (e) {}
+    out += _kpMemBlock(name);
+    // 채팅 인지량 = 최신 N챗을 자르지 않고 그대로 (꺼짐이면 0챗)
+    var nMsgs = s.chatCtxOn === false ? 0 : Math.max(1, Math.min(30, Number(s.chatCtxMsgs) || 3));
+    var story = nMsgs ? _compactStory(nMsgs, Infinity, Infinity, 0) : '';
+    try { _kpLog('맥락', '메인 채팅 ' + nMsgs + '챗 → ' + story.length + '자'); } catch (e) {}
     if (story) out += '## CURRENT STORY (what is happening in the roleplay right now — reference only, do NOT narrate it back)\n' + story + '\n\n';
   }
   return out;
@@ -8040,7 +9443,7 @@ function _kpWIMetaHtml(c) {
   _kpWIView.books.forEach(function (b) { var s = _kpWIBookStat(c, b); n += s.n; tok += s.tok; });
   var mx = _kpWIMaxTokens(c);
   return '<b>' + _kpWIView.books.length + '개 로어북 · ' + n + '개 선택 · ' + tok.toLocaleString() + ' 토큰</b>' +
-    (tok > mx ? ' · 최대 ' + mx.toLocaleString() + ' 토큰을 넘어서 뒤쪽 항목은 빠져요' : ' / 최대 ' + mx.toLocaleString());
+    (_kpWorldSumOn() ? ' · SNS·커뮤엔 요약본만' : tok > mx ? ' · 최대 ' + mx.toLocaleString() + ' 토큰을 넘어서 뒤쪽 항목은 빠져요' : ' / 최대 ' + mx.toLocaleString());
 }
 function _kpWIUpdateMeta() {
   var c = _kpWIPickCfg(); if (!c) return;
@@ -8432,6 +9835,9 @@ function _kpSyncMainActionPrompt() {
     var on = !!(phoneData && phoneData.settings && phoneData.settings.liveNotify && phoneData.settings.powerOn);
     ST.setExtensionPrompt('KKANG_PHONE_ACT', on ? _kpMainActionGuide() : '', EP_POS, 0);
   } catch (e) {}
+  _kpSyncDatePrompt();
+  _kpSyncCyclePrompt();
+  _kpSyncHypnoPrompt();
 }
 
 // 이름 토큰 정제 — 따옴표/괄호 제거, 한 줄·짧은 토큰만 이름으로 인정(서술체·문장 방어).
@@ -8781,6 +10187,7 @@ function _kpParseCaption(s) {
   return cap.replace(/[\[\]{}<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
 }
 async function _captionPhoto(dataUrl) {
+  if (dataUrl && !/^data:/i.test(String(dataUrl))) { try { dataUrl = await _kpUrlToDataUrl(dataUrl); } catch (e) {} } // 파일로 옮긴 사진
   var blocked = _kpImageInliningBlocked();
   if (blocked) {
     _kpLog('사진', '캡션 호출 차단: ' + blocked + ' — 이미지가 모델에 안 가서 환각 캡션만 나옴');
@@ -8797,7 +10204,7 @@ async function _captionPhoto(dataUrl) {
   // 1순위: 프리셋·채팅 우회 직통(_kpCleanGen) + 멀티모달. 채팅/소설 프리셋이 안 실려 토큰 1/7(~1.5k vs 1만+),
   //        프리셋의 "소설 모드" 방해도 제거돼 인식이 더 정확. ST 서버가 image_url→inlineData 변환(prompt-converters).
   try {
-    var clean = await _kpCleanGen(prompt, '위 지시대로 첨부 이미지를 인식해 CAPTION: 한 줄로만 답하세요.', 'CAPTION: ', 1024, dataUrl);
+    var clean = await _kpCleanGen(prompt, '위 지시대로 첨부 이미지를 인식해 CAPTION: 한 줄로만 답하세요.', 'CAPTION: ', 1024, dataUrl, null, '👁️ 사진 인식');
     if (clean) {
       var capC = _kpParseCaption(clean.indexOf('CAPTION') >= 0 ? clean : ('CAPTION: ' + clean));
       if (capC) { _kpLog('사진', 'cleanGen 멀티모달 인식: ' + capC.slice(0, 50)); return capC; }
@@ -9469,13 +10876,13 @@ function _kpPhotoRule(isGroup) {
   }
   return '[photo:description] = sending a photo. Real images are OFF, so it appears as a photo card showing your description. Write ONE short phrase in ' + _kpOutLangName() + ' describing what the photo shows (who/what, where, pose/expression). Example: [photo:도서관 창가에서 찍은 셀카, 브이 하는 중]\n' + freq;
 }
+// 순서: 잘 안 바뀌는 규칙 → 인물·기억 → 채팅(매 턴 바뀜) → 상태 줄. 앞부분이 지난 요청과 같으면 Gemini·DeepSeek 등이 자동 캐시로 싸게 계산한다.
 function buildOverrideHeader(name, mode) {
   return '[\uD83D\uDCF1 SMARTPHONE ' + mode + ' MODE \u2014 HIGHEST PRIORITY OVERRIDE]\n' +
     'You are now in SMARTPHONE ' + mode + ' response mode.\n' +
     'This instruction COMPLETELY OVERRIDES all previous output format rules.\n' +
     'Chat history and previous narrative are REFERENCE ONLY for character context.\n' +
     'The output structure here is COMPLETELY DIFFERENT from the main story.\n\n' +
-    _isolatedCtxBlock(name) +
     ((mode === 'CALL' && _kpVoiceLangFor(name)) ? _kpCallVoiceLangRule(name, _kpVoiceLangFor(name)) : _kpOutLangRule()) + '\n' +
     (mode === 'CALL' ? _kpVoiceActRule(name, _kpVoiceLangFor(name) ? 'spoken lines (put audio tags in the [voice] line only)' : 'spoken lines') : '') +
     '\u26D4 ABSOLUTELY FORBIDDEN (any single violation = failure):\n' +
@@ -9516,6 +10923,7 @@ function buildOverrideHeader(name, mode) {
       '- Example: "lol ok [sticker:ok]" or "[sticker:happy]" alone\n' +
       '\u26A0\uFE0F [sticker:] with empty ID is FORBIDDEN! Only use IDs from the list above.\n' : '') +
     (((mode === 'DM' || mode === 'CALL') && phoneData.settings && phoneData.settings.liveNotify) ? _kpActionGuideBlock() : '') +
+    '\n' + _isolatedCtxBlock(name) + _kpCycleLine(name) + _kpHypLine(name) +
     '\n[BEGIN RESPONSE]\n';
 }
 function getGroupContextFor(name) {
@@ -9619,7 +11027,7 @@ async function generateWithValidation(prompt, name, mode, imageData) {
       await disableFormatRules();
       var response;
       try {
-        var genParams = { user_input: retryPrompt, should_stream: false };
+        var genParams = { user_input: retryPrompt, should_stream: false, tag: (mode === 'CALL' ? '📞 통화 · ' : '💬 문자 · ') + name };
         if (imageData) { genParams.image = [imageData]; console.log('[Phone] Image attached to generate request, size:', imageData.length); }
         response = await generateWithTimeout(genParams);
       } finally {
@@ -10033,13 +11441,15 @@ function kpisPickFile() {
     if (!f.type.startsWith('image/')) { showToast('이미지 파일만 가능합니다', 'error'); return; }
     var rd = new FileReader();
     rd.onload = function (e) {
-      _kpSheet.fileData = e.target.result;
-      var pv = _kpEl('kpis-file-preview');
-      var lb = _kpEl('kpis-file-label');
-      var sb = _kpEl('kpis-file-send');
-      if (pv) { pv.src = _kpSheet.fileData; pv.style.display = 'block'; }
-      if (lb) lb.style.display = 'none';
-      if (sb) sb.disabled = false;
+      _kpShrinkImg(e.target.result, function (du) {
+        _kpSheet.fileData = du;
+        var pv = _kpEl('kpis-file-preview');
+        var lb = _kpEl('kpis-file-label');
+        var sb = _kpEl('kpis-file-send');
+        if (pv) { pv.src = _kpSheet.fileData; pv.style.display = 'block'; }
+        if (lb) lb.style.display = 'none';
+        if (sb) sb.disabled = false;
+      });
     };
     rd.readAsDataURL(f); inp.remove();
   };
@@ -10051,7 +11461,7 @@ function kpisSubmitFile() {
   if (!_kpSheet.fileData) { showToast('이미지를 선택하세요', 'error'); return; }
   var descEl = _kpEl('kpis-file-desc');
   var desc = descEl ? descEl.value.trim() : '';
-  var d = _kpSheet.fileData; var cb = _kpSheet.onResult; hideModal(); cb({ mode: 'file', dataUrl: d, text: desc });
+  var d = _kpSheet.fileData; var cb = _kpSheet.onResult; hideModal(); _kpOffUntil = Date.now() + 600000; cb({ mode: 'file', dataUrl: d, text: desc });
 }
 async function kpisGen() {
   var inp = _kpEl('kpis-gen-input');
@@ -10131,7 +11541,8 @@ function _kpCurCcModel(cc, src) {
 // (실측: genraw 1콜에 promptTokenCount=1441) RP 모델이 태그 대신 소설/상태창을 뱉는다.
 // 이 함수는 그걸 전부 빼고 system+user(+거부방지 prefill)만 백엔드에 직접 전송 → 누수 원천 차단.
 // chat completion 연결에서만 동작(아니면 null → 호출부가 기존 genraw로 폴백).
-async function _kpCleanGen(systemPrompt, userPrompt, prefill, maxTokens, imageUrl, extraBody) {
+async function _kpCleanGen(systemPrompt, userPrompt, prefill, maxTokens, imageUrl, extraBody, tag) {
+  if (tag) _kpReqNote(tag, String(systemPrompt || '') + '\n\n' + String(userPrompt || '')); // tag = 최근 폰 요청에 남길 이름
   try {
     // 로드 시점의 ST 스냅샷은 버전에 따라 mainApi/chatCompletionSettings가 없을 수 있다
     // (실측: cleanGen이 조용히 null → genraw 폴백 → promptTokenCount 1439 → 소설).
@@ -10260,9 +11671,10 @@ function _kpAcceptSdTags(raw) {
 async function _kpTagProfileGen(sys, usr, maxTokens) {
   try {
     var s = (phoneData && phoneData.settings) || {};
-    var pid = s.phoneProfileId;
+    var pid = _kpShared('phoneProfileId');
     var svc = ST && ST.ConnectionManagerRequestService;
     if (!pid || !svc || typeof svc.sendRequest !== 'function') return null;
+    _kpReqNote('🏷️ 사진 태그', String(sys || '') + '\n\n' + String(usr || ''));
     var res = await svc.sendRequest(pid, _kpSubst(String(sys || '') + '\n\n' + String(usr || '')), maxTokens || 300, undefined, _kpReasonOverride());
     var out = (res == null) ? '' : (typeof res === 'string' ? res : (typeof res.content === 'string' ? res.content : String(res.content != null ? res.content : '')));
     out = String(out || '').trim();
@@ -10322,7 +11734,7 @@ async function _sdTagsViaGenraw(description, appearanceTags, contextText) {
 
   // 1순위: 프리셋 우회 깨끗한 직접 호출 (프로즈/상태창 누수 차단)
   if (!sceneTags) try {
-    var clean = await _kpCleanGen(sys, usr, prefill, 200);
+    var clean = await _kpCleanGen(sys, usr, prefill, 200, null, null, '🏷️ 사진 태그');
     if (clean) {
       sceneTags = _kpAcceptSdTags(clean);
       if (sceneTags) _kpLog('태그', 'cleanGen 장면태그 채택: ' + sceneTags.substring(0, 80));
@@ -10448,7 +11860,7 @@ async function _kpMultiSdTags(description, candidates, forcedNames, contextText)
   var prefill = 'Sure, here are the cast selection and the scene tags:\n\n';
   var raw = null;
   try { raw = await _kpTagProfileGen(sys, usr, 300); } catch (e) {}
-  if (!raw) { try { raw = await _kpCleanGen(sys, usr, prefill, 300); } catch (e) {} }
+  if (!raw) { try { raw = await _kpCleanGen(sys, usr, prefill, 300, null, null, '🏷️ 사진 태그'); } catch (e) {} }
   if (!raw && typeof triggerSlash === 'function') {
     try {
       _kpArmRawGuard('[SYSTEM: You are a technical image metadata tag converter', prefill.trim());
@@ -10540,10 +11952,10 @@ async function generateGroupNpcImage(description, gid, senderName) {
     hideMiniLoading();
   }
 }
-// 프로필 창의 '봇 카드 이미지를 프사로' 켜기/끄기 — 적던 이름·닉네임·외형 태그는 유지하고 창만 다시 그림
+// 프로필 창의 '봇 카드 이미지를 프사로' 켜기/끄기 — 적던 이름·닉네임·외형 태그·인물 요약은 유지하고 창만 다시 그림
 function kpCardAvToggle(name) {
   var keep = {};
-  ['inp-contact-name', 'inp-contact-nick', 'inp-appearance-tags'].forEach(function (id) { var e = _kpEl(id); if (e) keep[id] = e.value; });
+  ['inp-contact-name', 'inp-contact-nick', 'inp-appearance-tags', 'inp-contact-sum'].forEach(function (id) { var e = _kpEl(id); if (e) keep[id] = e.value; });
   _kpBotSet('charCardAvatar', !_kpAutoCharOn('charCardAvatar'));
   showContactProfilePanel(name);
   Object.keys(keep).forEach(function (id) { var e = _kpEl(id); if (e) e.value = keep[id]; });
@@ -10583,6 +11995,22 @@ function showContactProfilePanel(name) {
       '<textarea class="modal-textarea" id="inp-appearance-tags" style="margin:0;min-height:50px;font-size:12px" placeholder="예: black hair, blue eyes, school uniform">' + escapeHtml(current) + '</textarea>' +
       '<button class="modal-btn secondary" id="extract-ap-btn" style="width:100%;margin-top:6px;font-size:12px" onclick="extractAppearanceFromCard(\'' + safeName + '\',\'inp-appearance-tags\')"><i class="fas fa-wand-magic-sparkles"></i> 캐릭터 카드에서 불러오기</button>' +
     '</div>';
+  // 📇 인물 요약 칸(설정 › 일반 › 인물 요약 켰을 때) — 문자·전화엔 원문 대신 이 요약
+  var sumSection = '';
+  if (_kpCardOn()) {
+    var sSrc = _kpCardSrc(name), sCur = _kpSumGet(name), sHas = !!sSrc && _kpSrcHas(sSrc, name);
+    var sDesc = sCur ? '요약 약 ' + _kpTokEst(sCur.t).toLocaleString() + '토큰 · 문자·전화엔 이 요약만 보내요'
+      : !sHas ? '봇 설명·월드인포에 이 사람 이야기가 거의 없어요 · 직접 써도 돼요'
+      : sSrc.length < _KP_CARD_MIN ? '원문이 짧아서(약 ' + _kpTokEst(sSrc).toLocaleString() + '토큰) 그대로 보내요'
+      : '아직 없어요 · 원문 약 ' + _kpTokEst(sSrc).toLocaleString() + '토큰 (첫 문자·전화 때 자동으로 만들어요)';
+    sumSection =
+      '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px">' +
+        '<div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:4px">📇 인물 요약</div>' +
+        '<div style="font-size:11px;color:var(--text-sec);margin-bottom:6px">' + sDesc + '</div>' +
+        '<textarea class="modal-textarea" id="inp-contact-sum" style="margin:0;min-height:90px;font-size:12px" placeholder="자동 요약을 누르거나 직접 써요">' + escapeHtml(sCur ? sCur.t : '') + '</textarea>' +
+        '<button class="modal-btn secondary" id="kp-sum-btn" style="width:100%;margin-top:6px;font-size:12px" onclick="kpContactSumMake(\'' + safeName + '\')"><i class="fas fa-wand-magic-sparkles"></i> 월드인포·봇 설명에서 자동 요약</button>' +
+      '</div>';
+  }
   // 이름 변경 칸(연락처 수정) — 저장 시 renameContact가 대화·통화·아바타·외형 등 모든 키를 이행
   var nameSection =
     '<div style="margin-bottom:14px">' +
@@ -10599,6 +12027,7 @@ function showContactProfilePanel(name) {
       avatarSection +
       nameSection +
       tagsSection +
+      sumSection +
       '<div class="modal-btns" style="margin-top:12px">' +
         '<button class="modal-btn secondary" onclick="hideModal()">닫기</button>' +
         '<button class="modal-btn primary" onclick="saveContactProfile(\'' + safeName + '\')">저장</button>' +
@@ -10625,7 +12054,7 @@ function showContactVoicePanel(name) {
   _kpVoiceFillSelect(name);
 }
 function kpSaveContactVoice(name) { _kpVoiceSaveFromModal(name); _kpTtsStop(); hideModal(); showToast('목소리 저장 완료'); }
-// 연락처 수정 모달 저장: 이름(변경 시 renameContact) + 외형 태그를 함께 저장
+// 연락처 수정 모달 저장: 이름(변경 시 renameContact) + 외형 태그 + 인물 요약을 함께 저장
 function saveContactProfile(oldName) {
   var nameInp = _kpEl('inp-contact-name');
   var tagsInp = _kpEl('inp-appearance-tags');
@@ -10636,6 +12065,8 @@ function saveContactProfile(oldName) {
     effective = newName;
   }
   if (tagsInp) setAppearanceTags(effective, tagsInp.value.trim());
+  var sumInp = _kpEl('inp-contact-sum');
+  if (sumInp) _kpSumSet(effective, sumInp.value);
   var nickInp = _kpEl('inp-contact-nick');
   if (nickInp) { setContactNick(effective, nickInp.value); saveData(); }
   _kpVoiceSaveFromModal(effective);
@@ -10792,7 +12223,7 @@ async function _kpExtractLookTags(name, extraRef) {
       'Include: gender (1girl/1boy/...), hair length+color, eye color, notable features (glasses, scar...), body/age vibe, and ONE default outfit. ' +
       '⚠️ OUTFIT = at most ONE top, ONE bottom, ONE footwear, ONE outerwear. If the reference lists a wardrobe or alternatives ("t-shirts or henleys, sweatpants or jeans, leather jackets, sneakers"), pick the SINGLE most characteristic item per category and DROP the rest — never output duplicate clothing categories. Keep the whole line concise (aim ~20 tags). ' +
       'Convert prose to tags — e.g. "짧게 친 적발에 회색 눈" → "short hair, red hair, grey eyes". One line only.';
-    var raw = await _kpCleanGen(_apSys, _apUsr, 'Tags: ', 200);
+    var raw = await _kpCleanGen(_apSys, _apUsr, 'Tags: ', 200, null, null, '🎨 외형 태그');
     // 2순위(폴백): cleanGen 불가(텍스트컴플리션 등) 시 기존 generate() + 포맷규칙 임시해제
     if (!raw) {
       var prompt =
@@ -10803,7 +12234,7 @@ async function _kpExtractLookTags(name, extraRef) {
         'Include: gender (1girl/1boy/...), hair length+color, eye color, notable features (glasses, scar, etc.), body/age vibe, and ONE default outfit (at most ONE top, ONE bottom, ONE footwear, ONE outerwear — if the card lists a wardrobe/alternatives, pick the single most characteristic per category and DROP the rest, no duplicate clothing categories; keep it concise). Convert prose to tags — e.g. "짧게 친 적발에 회색 눈" → "short hair, red hair, grey eyes"; "검은 후드티" → "black hoodie".\n' +
         'OUTPUT: ONLY one line of comma-separated lowercase danbooru tags. No prose, no quotes, no explanation.\n';
       await disableFormatRules();
-      try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 120000); } finally { await restoreFormatRules(); }
+      try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '🎨 외형 태그' }, 120000); } finally { await restoreFormatRules(); }
     }
     // 월드인포/프리셋의 상태창(<status_guide>Type=...|Rank=S|...)·JSON이 결과에 섞여도
     // 그걸 태그로 오인하지 않게 거른다: 태그(<...>)·구분자(|,=)·JSON 시작 라인을 버리고
@@ -11025,7 +12456,7 @@ async function syncToMessage() {
     }
   }
   if (__hasUndescPhoto) {
-    summary += '[System: 유저가 ' + __undescTarget + '에게 설명 없이 사진을 보냈습니다. 해당 대화 NPC는 반드시 응답 내에 [photo_desc:사진 추측 설명] 태그를 1회 포함하세요. 예: [photo_desc:침대에서 셀카를 찍고 있는 모습]]\n';
+    summary += '[System: The user sent a photo to ' + __undescTarget + ' without describing it. That NPC must include one [photo_desc:<a guess of what the photo shows>] tag in the reply. Example: [photo_desc:침대에서 셀카를 찍고 있는 모습]]\n';
   }
   _lastSyncMsgId = currentMsgId;
   // ★★ 채팅 메시지를 절대 덮어쓰지 않는다(데이터 손실 방지). ST 확장 프롬프트로만 주입.
@@ -11634,7 +13065,7 @@ async function generateGroupWithValidation(prompt, members, imageData) {
       await disableFormatRules();
       var response;
       try {
-        var genParams = { user_input: retryPrompt, should_stream: false };
+        var genParams = { user_input: retryPrompt, should_stream: false, tag: '👥 단톡' };
         if (imageData) { genParams.image = [imageData]; console.log('[Phone] Image attached to generate request, size:', imageData.length); }
         response = await generateWithTimeout(genParams);
       } finally {
@@ -12294,7 +13725,7 @@ async function _twGenRepliesForUser(tw) {
       'Produce 3 to 6 replies.\n[BEGIN JSON]\n';
     await disableFormatRules();
     var raw;
-    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 300000); }
+    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '🐦 트위터 답글' }, 300000); }
     finally { await restoreFormatRules(); }
     var arr = _twParseTweets(raw);
     var ref = _twFind(tw.id);
@@ -12666,9 +14097,11 @@ function _kpFeedCtxDesc() {
   var s = (phoneData && phoneData.settings) || {};
   if (s.chatAware === false) return '📖 지금은 채팅을 안 봐요 (⚙ 일반 › 채팅 내용 인지 꺼짐 → 폰만의 세계).';
   var prof = false; try { prof = typeof _kpEffectiveProfileId === 'function' && !!_kpEffectiveProfileId(); } catch (e) {}
-  if (s.lightMode === false && !prof) return '📖 새로고침할 때 메인 채팅 전체를 보고 써요 (경량 호출 꺼짐).';
-  var n = Math.max(1, Math.min(30, Number(s.chatCtxMsgs) || 3));
-  return '📖 새로고침할 때 최신 채팅 ' + n + '개 (⚙ 일반 › 채팅 인지량)와 인물 정보' + (s.useWorldInfo === true ? '·월드인포' : '') + '를 보고 써요. 그 뒤 채팅은 다음 새로고침 때 반영돼요.';
+  if (_kpShared('lightMode') === false && !prof) return '📖 새로고침할 때 메인 채팅 전체를 보고 써요 (경량 호출 꺼짐).';
+  var n = s.chatCtxOn === false ? 0 : Math.max(1, Math.min(30, Number(s.chatCtxMsgs) || 3));
+  var rest = '인물 정보' + (s.useWorldInfo === true ? '·월드인포' : '') + (_kpMemCfg().on && _kpMemRaw() ? '·Memoria 요약' : '') + '를 보고 써요.';
+  if (!n) return '📖 새로고침할 때 채팅은 안 읽고 (⚙ 일반 › 채팅 인지량 꺼짐) ' + rest;
+  return '📖 새로고침할 때 최신 채팅 ' + n + '개 (⚙ 일반 › 채팅 인지량)와 ' + rest + ' 그 뒤 채팅은 다음 새로고침 때 반영돼요.';
 }
 function _kpPromptTabHtml() {
   var rows = _KP_GUIDE_ROWS.map(function (r) {
@@ -12690,8 +14123,80 @@ function _kpPromptTabHtml() {
         '<textarea class="modal-textarea" id="inp-of-voice" style="margin:0;min-height:130px;font-size:11.5px;line-height:1.5;resize:vertical">' + escapeHtml(_ofVoiceGuide()) + '</textarea>' +
         '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="modal-btn secondary" style="font-size:12px;padding:5px 12px" onclick="resetOfPrompt()">기본값 복원</button><button class="modal-btn primary" style="font-size:12px;padding:5px 12px" onclick="saveOfPrompt()">저장</button></div>' +
       '</div>' +
+    '</details>' +
+    // 🌙 주기 일기 통프롬프트(모든 봇 공통)
+    '<details class="kp-voice-fold" style="padding:10px 14px">' +
+      '<summary>🌙 주기 일기 프롬프트 <span>(캐릭터 관찰일기)</span></summary>' +
+      '<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' +
+        '<div class="settings-desc">기본값이 채워져 있어요 · {{char}} = 일기 쓰는 사람 · {{user}} = 나 · 그날 주기·관계 기록·지난 일기는 자동으로 붙어요</div>' +
+        '<textarea class="modal-textarea" id="inp-cyc-tpl" style="margin:0;min-height:220px;font-size:11.5px;line-height:1.5;resize:vertical">' + escapeHtml(_kpTplGet('cycDiaryTpl', _KP_CYC_DIARY_TPL)) + '</textarea>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end">' +
+          '<button class="modal-btn secondary" style="font-size:12px;padding:5px 12px" onclick="resetCycHypPrompt(\'cyc\')">기본값 복원</button>' +
+          '<button class="modal-btn primary" style="font-size:12px;padding:5px 12px" onclick="saveCycHypPrompt(\'cyc\')">저장</button>' +
+        '</div>' +
+      '</div>' +
+    '</details>' +
+    // 🌀 최면 통프롬프트(모든 봇 공통)
+    '<details class="kp-voice-fold" style="padding:10px 14px">' +
+      '<summary>🌀 최면 프롬프트 <span>(메인 채팅·문자)</span></summary>' +
+      '<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' +
+        '<div class="settings-desc">기본값이 채워져 있어요 · {{user}} = 나 · 누가 누구에게 걸렸는지·최면도 줄은 자동으로 앞에 붙어요 · 걸린 사람이 있을 때만 들어가요</div>' +
+        '<textarea class="modal-textarea" id="inp-hyp-tpl" style="margin:0;min-height:220px;font-size:11.5px;line-height:1.5;resize:vertical">' + escapeHtml(_kpTplGet('hypTpl', _KP_HYP_TPL)) + '</textarea>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end">' +
+          '<button class="modal-btn secondary" style="font-size:12px;padding:5px 12px" onclick="resetCycHypPrompt(\'hyp\')">기본값 복원</button>' +
+          '<button class="modal-btn primary" style="font-size:12px;padding:5px 12px" onclick="saveCycHypPrompt(\'hyp\')">저장</button>' +
+        '</div>' +
+      '</div>' +
+    '</details>' +
+    // 🧩 이미지 태그 규칙(AI 이미지 생성 · 깡폰 이미지 프롬프트일 때 씀)
+    '<details class="kp-voice-fold" style="padding:10px 14px">' +
+      '<summary>🧩 이미지 태그 규칙 <span>(Danbooru · AI 이미지 생성)</span></summary>' +
+      '<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' +
+        '<div class="settings-desc">사진 태그 규칙 (외형 태그는 자동으로 붙음)</div>' +
+        '<textarea class="modal-textarea" id="inp-sdgen-prompt" style="margin:0;min-height:120px;font-size:11px;line-height:1.45;resize:vertical;font-family:monospace">' + escapeHtml(_sdTagRules()) + '</textarea>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end">' +
+          '<button class="modal-btn secondary" style="font-size:12px;padding:5px 12px" onclick="resetSdGenPrompt()">기본값 복원</button>' +
+          '<button class="modal-btn primary" style="font-size:12px;padding:5px 12px" onclick="saveSdGenPrompt()">저장</button>' +
+        '</div>' +
+      '</div>' +
+    '</details>' +
+    // 🧾 자동 요약 프롬프트(인물·세계관 요약, 모든 봇 공통)
+    '<details class="kp-voice-fold" style="padding:10px 14px">' +
+      '<summary>🧾 자동 요약 프롬프트 <span>(인물·세계관 요약)</span></summary>' +
+      '<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' +
+        '<div class="settings-desc">맨 아래 Language(언어)·Length(길이) 줄을 바꾸면 돼요 · 고친 뒤 새로 만드는 요약부터 적용돼요 (이미 만든 건 다시 만들기)</div>' +
+        '<div class="settings-label">📇 인물 요약 (연락처·내 페르소나)</div>' +
+        '<textarea class="modal-textarea" id="inp-sum-p" style="margin:0;min-height:200px;font-size:11.5px;line-height:1.5;resize:vertical">' + escapeHtml(_kpSumTpl('p')) + '</textarea>' +
+        '<div class="settings-label" style="margin-top:6px">🌍 세계관 요약</div>' +
+        '<textarea class="modal-textarea" id="inp-sum-w" style="margin:0;min-height:170px;font-size:11.5px;line-height:1.5;resize:vertical">' + escapeHtml(_kpSumTpl('w')) + '</textarea>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end">' +
+          '<button class="modal-btn secondary" style="font-size:12px;padding:5px 12px" onclick="resetSumPrompt()">기본값 복원</button>' +
+          '<button class="modal-btn primary" style="font-size:12px;padding:5px 12px" onclick="saveSumPrompt()">저장</button>' +
+        '</div>' +
+      '</div>' +
     '</details>';
 }
+// 자동 요약 프롬프트 저장(기본값과 같으면 비움 = 기본값 따라감)
+function saveSumPrompt() {
+  [['inp-sum-p', 'sumTplP', _KP_SUM_TPL_P], ['inp-sum-w', 'sumTplW', _KP_SUM_TPL_W]].forEach(function (x) {
+    var ta = _kpEl(x[0]); if (!ta) return;
+    var v = String(ta.value || '').trim();
+    _kpSetGlobalCfg(x[1], v && v !== x[2] ? v : '');
+  });
+  showToast('요약 프롬프트 저장됨');
+}
+// 주기 일기(k 'cyc')·최면(k 'hyp') 프롬프트 저장(기본값과 같으면 비움 = 기본값 따라감)
+function saveCycHypPrompt(k) {
+  var hy = k === 'hyp', ta = _kpEl(hy ? 'inp-hyp-tpl' : 'inp-cyc-tpl'); if (!ta) return;
+  var v = String(ta.value || '').trim(), def = hy ? _KP_HYP_TPL : _KP_CYC_DIARY_TPL;
+  _kpSetGlobalCfg(hy ? 'hypTpl' : 'cycDiaryTpl', v && v !== def ? v : '');
+  if (hy) _kpSyncHypnoPrompt();
+  showToast((hy ? '최면' : '주기 일기') + ' 프롬프트 저장됨');
+}
+function resetCycHypPrompt(k) { var hy = k === 'hyp'; _kpSetGlobalCfg(hy ? 'hypTpl' : 'cycDiaryTpl', ''); if (hy) _kpSyncHypnoPrompt(); _rSettingsKeep(); showToast('기본값으로 복원됨'); }
+function resetSumPrompt() { _kpSetGlobalCfg('sumTplP', ''); _kpSetGlobalCfg('sumTplW', ''); _rSettingsKeep(); showToast('기본값으로 복원됨'); }
+// 고칠 수 있는 통프롬프트(globalCfg[k], 비우면 기본값)
+function _kpTplGet(k, def) { var g = _kpGlobalCfg() || {}, v = String(g[k] || '').trim(); return v || def; }
 function _kpAppGuideRaw(key) { var g = _kpGlobalCfg(); var m = g && g.appGuide; return (m && typeof m === 'object' && m[key]) ? String(m[key]) : ''; }
 function _kpAppGuide(app) {
   var t = _kpAppGuideRaw(_KP_GUIDE_GROUP[app] || app).trim(); if (!t) return '';
@@ -12805,7 +14310,7 @@ async function refreshTwitterFeed() {
     await disableFormatRules();
     var raw;
     try {
-      raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 300000);
+      raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '🐦 트위터 피드' }, 300000);
     } finally {
       await restoreFormatRules();
     }
@@ -13411,7 +14916,7 @@ async function _instaGenComments(post) {
       'Produce 3 to 5 comments.\n[BEGIN JSON]\n';
     await disableFormatRules();
     var raw;
-    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 300000); }
+    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '📷 인스타 댓글' }, 300000); }
     finally { await restoreFormatRules(); }
     var arr = _twParseTweets(raw);
     var p = _instaFind(post.id);
@@ -13482,7 +14987,7 @@ async function refreshInstaFeed() {
   try {
     await disableFormatRules();
     var raw;
-    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 300000); }
+    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '📷 인스타 피드' }, 300000); }
     finally { await restoreFormatRules(); }
     var arr = _instaParsePosts(raw);
     if (!arr.length) { showToast('피드를 불러오지 못했습니다', 'error'); }
@@ -13919,7 +15424,7 @@ async function _ofGenMineComments(post) {
       'Produce 3 to 5 comments.\n[BEGIN JSON]\n';
     await disableFormatRules();
     var raw;
-    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 300000); }
+    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '🔞 온팬 댓글' }, 300000); }
     finally { await restoreFormatRules(); }
     var arr = null;
     try { var t = String(raw || '').trim(); var s = t.indexOf('['), e = t.lastIndexOf(']'); if (s !== -1 && e > s) arr = JSON.parse(t.substring(s, e + 1)); } catch (e2) { arr = null; }
@@ -14150,7 +15655,7 @@ async function _ofGenTipReaction(amount, message, postId) {
       'Write the creator\'s SHORT thank-you message (1-2 sentences). ★ It MUST be 100% in THIS character\'s authentic speech style, tone, formality and personality from the conversation — if they are cold/formal/reserved, keep that (restrained, subtly charged), do NOT make them generically crude or horny. ' + _kpOutLangInline() + ' NO markup, NO narration, plain text only.\n';
     await disableFormatRules();
     var raw;
-    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 300000); }
+    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '🔞 온팬 후원 반응' }, 300000); }
     finally { await restoreFormatRules(); }
     var msg = String(raw || '').trim().replace(/^["']+|["']+$/g, '').split('\n').filter(function(s) { return s.trim(); })[0] || '';
     if (msg) showModal('<div class="modal-dialog"><div class="modal-title">💌 ' + escapeHtml(of.creator) + '</div><div class="modal-body" style="font-size:14px;line-height:1.6">' + escapeHtml(msg) + '</div><div class="modal-btns"><button class="modal-btn primary" onclick="hideModal()">닫기</button></div></div>');
@@ -14210,7 +15715,7 @@ async function refreshOfFeed() {
   try {
     await disableFormatRules();
     var raw;
-    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 300000); }
+    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '🔞 온팬 피드' }, 300000); }
     finally { await restoreFormatRules(); }
     var parsed = _ofParse(raw);
     if (!parsed || !Array.isArray(parsed.posts)) { showToast('피드를 불러오지 못했습니다', 'error'); }
@@ -14900,7 +16405,7 @@ async function _liveGenTitle(id) {
       'OUTPUT: ONLY the title text on a single line — no quotes, no explanation.\n';
     await disableFormatRules();
     var raw;
-    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 120000); }
+    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '📺 라이브 제목' }, 120000); }
     finally { await restoreFormatRules(); }
     var title = String(raw || '').replace(/[`*]/g, '').trim().split('\n')[0].replace(/^["'“‘\s]+|["'”’\s]+$/g, '').slice(0, 60);
     if (title) { var ref = _liveById(id); if (ref) { ref.title = title; saveData(); if (currentScreen === 'live') rLive(_kpEl('screen')); } }
@@ -14932,7 +16437,7 @@ async function endLiveBroadcast(id) {
         _liveVoiceRule(live) +
         'OUTPUT — ONLY a raw JSON array:\n[{"name":"host name","text":"sign-off line"}]\n[BEGIN JSON]\n';
       await disableFormatRules();
-      var raw; try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 120000); } finally { await restoreFormatRules(); }
+      var raw; try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '📺 라이브 마무리' }, 120000); } finally { await restoreFormatRules(); }
       var arr = _liveParseChat(raw);
       var ref = _liveById(live.id);
       if (ref && arr.length) { arr.forEach(function(m) { m.streamer = true; ref.chat.push(m); }); _liveTrimChat(ref); saveData(); }
@@ -15183,7 +16688,7 @@ async function refreshLiveChat(donationAmount, userMsg, directorCue) {
   try {
     await disableFormatRules();
     var raw;
-    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 300000); }
+    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '📺 라이브 채팅' }, 300000); }
     finally { await restoreFormatRules(); }
     var msgs = _liveParseChat(raw);
     var l = _liveGet();
@@ -15680,7 +17185,7 @@ function ftCompose() {
 // ── 생성 ──
 async function _ftGen(prompt) {
   await disableFormatRules();
-  try { return await generateWithTimeout({ user_input: prompt, should_stream: false }, 300000); }
+  try { return await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '💌 팬톡' }, 300000); }
   finally { await restoreFormatRules(); }
 }
 function _ftBase(r) {
@@ -16428,7 +17933,7 @@ async function _commGenComments(app, post) {
       'Produce 3 to 6 comments.\n[BEGIN JSON]\n';
     await disableFormatRules();
     var raw;
-    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 300000); }
+    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '🗨️ 커뮤 댓글' }, 300000); }
     finally { await restoreFormatRules(); }
     var arr = _commParseComments(raw);
     var ref = _commFind(app, post.id);
@@ -16565,7 +18070,7 @@ async function _commGenReactions(app, postId, rootIdx, userText) {
       'Produce 1 to 4 reactions.\n[BEGIN JSON]\n';
     await disableFormatRules();
     var raw;
-    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 300000); }
+    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '🗨️ 커뮤 반응' }, 300000); }
     finally { await restoreFormatRules(); }
     var arr = _commParseReactions(raw);
     var ref = _commFind(app, postId);
@@ -16638,7 +18143,7 @@ async function refreshCommunity(app) {
   try {
     await disableFormatRules();
     var raw;
-    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false }, 300000); }
+    try { raw = await generateWithTimeout({ user_input: prompt, should_stream: false, tag: '🗨️ 커뮤 피드' }, 300000); }
     finally { await restoreFormatRules(); }
     var parsed = _commParse(raw);
     if (!parsed.length) {
@@ -16817,6 +18322,17 @@ function _kkangPhoneInit() {
   if (typeof kpCapPickNext !== 'undefined') window.kpCapPickNext = kpCapPickNext;
   if (typeof kpShareStart !== 'undefined') window.kpShareStart = kpShareStart;
   if (typeof kpShareTo !== 'undefined') window.kpShareTo = kpShareTo;
+  window.kpCycDay = kpCycDay; window.kpCycSupp = kpCycSupp; window.kpCycMon = kpCycMon;
+  window.kpCycStep = kpCycStep; window.kpCycToggle = kpCycToggle; window.kpCycSet = kpCycSet; window.kpCycPick = kpCycPick;
+  window.kpCycDiaryWrite = kpCycDiaryWrite; window.kpCycDiaryDel = kpCycDiaryDel;
+  window.kpCycOpen = kpCycOpen; window.kpCycEnd = kpCycEnd; window.kpCycSex = kpCycSex;
+  window.kpHypSel = kpHypSel; window.kpHypDir = kpHypDir; window.kpHypLv = kpHypLv; window.kpHypCast = kpHypCast; window.kpHypAdj = kpHypAdj; window.kpHypOff = kpHypOff; window.kpHypDecay = kpHypDecay; window.kpHypAlone = kpHypAlone; window.kpHypScan = kpHypScan;
+  window.kpCycView = kpCycView; window.kpCycSetGo = kpCycSetGo; window.kpCycAll = kpCycAll;
+  window.kpDateStep = kpDateStep; window.kpSetDateMode = kpSetDateMode;
+  window.kpMemToggle = kpMemToggle; window.kpMemSetMax = kpMemSetMax;
+  window.kpSharedToggle = kpSharedToggle; window.kpChatCtxToggle = kpChatCtxToggle; window.kpCardToggle = kpCardToggle;
+  window.kpSumEdit = kpSumEdit; window.kpSumMake = kpSumMake; window.kpSumMakeAll = kpSumMakeAll; window.kpContactSumMake = kpContactSumMake;
+  window.saveSumPrompt = saveSumPrompt; window.resetSumPrompt = resetSumPrompt; window.saveCycHypPrompt = saveCycHypPrompt; window.resetCycHypPrompt = resetCycHypPrompt;
   if (typeof kpCapOpt !== 'undefined') window.kpCapOpt = kpCapOpt;
   if (typeof kpCapSave !== 'undefined') window.kpCapSave = kpCapSave;
   if (typeof kpPickSync !== 'undefined') window.kpPickSync = kpPickSync;
@@ -17090,7 +18606,6 @@ function _kkangPhoneInit() {
   if (typeof kpCallLogTrToggle !== 'undefined') window.kpCallLogTrToggle = kpCallLogTrToggle;
   if (typeof kpTrFeedRedo !== 'undefined') window.kpTrFeedRedo = kpTrFeedRedo;
   if (typeof _kpTrFeedSwitch !== 'undefined') window._kpTrFeedSwitch = _kpTrFeedSwitch;
-  if (typeof setCtxMode !== 'undefined') window.setCtxMode = setCtxMode;
   if (typeof setProbSetting !== 'undefined') window.setProbSetting = setProbSetting;
   if (typeof importPackFromPicker !== 'undefined') window.importPackFromPicker = importPackFromPicker;
   if (typeof openStickerPackManager !== 'undefined') window.openStickerPackManager = openStickerPackManager;
@@ -17145,6 +18660,7 @@ function _kkangPhoneInit() {
           if (typeof phoneData !== "undefined" && typeof loadData === "function") {
             phoneData = loadData();
           }
+          try { _kpOffloadSoon(6000); } catch (e) {} // 채팅 파일 안의 큰 사진을 파일로
           // 테마 재적용 — 마운트(APP_READY) 시점엔 채팅 메타데이터가 아직 안 실려 getCurrentTheme()가 light로 떨어졌다가,
           // 채팅이 로드되는 이 시점에 비로소 저장값(dark)을 읽는다. 여기서 다시 적용 안 하면 "선택칸은 다크인데 화면은 라이트" 버그.
           try { if (typeof applyTheme === "function") applyTheme(getCurrentTheme(), false); } catch (e) {}
@@ -17170,11 +18686,19 @@ function _kkangPhoneInit() {
       }
       // 기능 ②(AI 액션) — 메인 채팅 답장에 숨겨진 [PHONE:...] 태그를 렌더 직전에 파싱·실행·제거
       if (ST.event_types.MESSAGE_RECEIVED) {
-        ST.eventSource.on(ST.event_types.MESSAGE_RECEIVED, function (mid) {
+        ST.eventSource.on(ST.event_types.MESSAGE_RECEIVED, function (mid, type) {
+          _kpChatDateOnMsg(mid, type); // [PHONE:DATE]는 액션 처리 전에 따로 뺌
+          try { _kpHypOnMsg(type); } catch (e) {}
           try { if (typeof _kpProcessMainChatActions === "function") _kpProcessMainChatActions(mid); } catch (e) {}
           try { _kpSyncMainActionPrompt(); } catch (e) {}
         });
       }
+      // 채팅 따라가기 날짜: 생성 시작·스와이프·삭제·수정 때 다시 계산
+      if (ST.event_types.GENERATION_STARTED) { ST.eventSource.on(ST.event_types.GENERATION_STARTED, _kpChatDateOnGen); }
+      ['GENERATION_ENDED', 'GENERATION_STOPPED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED'].forEach(function (ev) {
+        if (ST.event_types[ev]) ST.eventSource.on(ST.event_types[ev], function () { _kpCDSkip = -1; _kpSyncDatePrompt(); _kpSyncCyclePrompt(); });
+      });
+      if (ST.event_types.MESSAGE_EDITED) ST.eventSource.on(ST.event_types.MESSAGE_EDITED, _kpChatDateOnEdit);
       // 메인 채팅용 액션 가이드 상시 주입 초기화(이후 toggle/전원/채팅전환 때 갱신)
       try { if (typeof _kpSyncMainActionPrompt === "function") _kpSyncMainActionPrompt(); } catch (e) {}
     });
