@@ -2427,6 +2427,10 @@
 #kkang_phone-root .kp-h2b .kp-h2-t{flex-shrink:1;}
 #kkang_phone-root .s-header h2.kp-h2b{min-width:0;}
 #kkang_phone-root .s-header .btn-icon{width:32px;}
+#kkang_phone-root .kp-cp-tabs{display:flex;gap:3px;padding:3px;margin:0 0 14px;border-radius:11px;background:rgba(127,127,127,.12);}
+#kkang_phone-root .kp-cp-tabs button{flex:1 1 auto;min-width:0;padding:6px 4px;border:none;border-radius:8px;background:none;color:var(--text-sec);font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap;}
+#kkang_phone-root .kp-cp-tabs button.on{background:var(--white);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.14);}
+#kkang_phone-root .kp-cp-pane[hidden],#kkang_phone-root .kp-cp-pane .modal-btn[hidden]{display:none;}
 #kkang_phone-root .kp-card-av{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 14px;padding:9px 12px;border-radius:12px;background:rgba(127,127,127,.08);}
 #kkang_phone-root .kp-card-av span{font-size:12.5px;font-weight:600;color:var(--text);}
 #kkang_phone-root .kp-card-av em{display:block;font-style:normal;font-weight:400;font-size:10.5px;color:var(--text-muted);margin-top:2px;}
@@ -2543,13 +2547,29 @@
 #kkang_phone-root details.kp-sum-row>textarea{display:block;width:100%;margin:8px 0 6px;font-size:12px;resize:vertical;}
 #kkang_phone-root details.kp-sum-row>.kp-sum-mk{display:block;margin-left:auto;}
 #kkang_phone-root .kp-sum-note{margin:6px 0 0;padding-top:8px;border-top:1px solid var(--border);}
-#kkang_phone-root .kp-req-list{display:flex;flex-direction:column;}
+#kkang_phone-root .kp-set-foot{justify-content:center;gap:2px;border:none;padding:14px 8px;font-size:11px;color:var(--text-muted);cursor:default;}
+#kkang_phone-root .kp-set-foot u{cursor:pointer;padding:6px 4px;}
 #kkang_phone-root .kp-req-row{display:flex;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--border);}
 #kkang_phone-root .kp-req-row:last-child{border-bottom:none;}
 #kkang_phone-root .kp-req-row>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;}
 #kkang_phone-root .kp-req-row b{font-size:12.5px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 #kkang_phone-root .kp-req-row span{font-size:11px;color:var(--text-sec);}
 #kkang_phone-root .kp-req-row em{flex-shrink:0;font-style:normal;font-size:12.5px;font-weight:800;color:var(--primary);font-variant-numeric:tabular-nums;}
+#kkang_phone-root .kp-req-row>.kp-rq-v{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px;}
+#kkang_phone-root .kp-rq-v small{font-size:10.5px;color:var(--text-sec);white-space:nowrap;}
+#kkang_phone-root .kp-req-row em.est{color:var(--text-sec);}
+#kkang_phone-root .kp-rq{padding:12px;display:flex;flex-direction:column;gap:10px;}
+#kkang_phone-root .kp-rq>*{flex:none;}
+#kkang_phone-root .kp-rq-sum{padding:14px;border-radius:16px;background:var(--card-bg);border:1px solid var(--border);}
+#kkang_phone-root .kp-rq-sum h3{margin:0;font-size:14.5px;font-weight:800;color:var(--text);}
+#kkang_phone-root .kp-rq-sub{margin-top:6px;font-size:11.5px;color:var(--text-sec);}
+#kkang_phone-root .kp-rq-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;}
+#kkang_phone-root .kp-rq-nums div{display:flex;flex-direction:column;gap:2px;padding:8px;border-radius:12px;background:rgba(127,127,127,.09);min-width:0;}
+#kkang_phone-root .kp-rq-nums span{font-size:11px;color:var(--text-sec);}
+#kkang_phone-root .kp-rq-nums b{font-size:15px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;}
+#kkang_phone-root .kp-rq-note{font-size:11px;line-height:1.55;color:var(--text-muted);padding:0 2px;}
+#kkang_phone-root .kp-rq-list{padding:2px 12px;border-radius:16px;background:var(--card-bg);border:1px solid var(--border);}
+#kkang_phone-root .kp-rq-empty{text-align:center;color:var(--text-muted);font-size:12px;padding:30px 0;}
 #kkang_phone-root .kp-cyc-tip{margin-top:8px;font-size:11px;color:var(--text-muted);}
 #kkang_phone-root .kp-cyc-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 2px;}
 #kkang_phone-root .kp-cyc-row>span{font-size:13.5px;font-weight:600;color:var(--text);}

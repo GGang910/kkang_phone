@@ -23,7 +23,7 @@
    #[월드인포]  로어북 참조 · 항목 선택
    #[Memoria]   Memoria(장기기억 확장) 요약을 폰 맥락에 넣기 · 한도에 맞춰 자르기
    #[알림]      알림 배너 · 채팅 위 알림 · NPC가 먼저 연락
-   #[설정]      설정 화면(탭별 HTML) · 디버그 로그 화면
+   #[설정]      설정 화면(탭별 HTML) · 디버그 로그 화면 · 📊 요청 토큰 화면
    #[폰꾸]      폰꾸 저장소 · 테마 · 포인트 컬러 · 바탕색 · 배경화면 · 폰트 · 텍스트 가리기
    #[백업]      내보내기·가져오기·복구 · 항목별 초기화 · 공장 초기화
    #[내계정]    통합 계정(폰 프로필)
@@ -106,7 +106,7 @@
       ? params
       : (params.user_input || params.prompt || "");
     if (typeof prompt === "string" && prompt.indexOf("\u27E6KP") >= 0) prompt = await _kpFillPh(prompt); // 아직 없는 인물 요약·세계관 요약을 만들어 채움
-    if (typeof prompt === "string") _kpReqNote(typeof params === "object" && params ? params.tag : "", prompt); // 설정 › 연결·번역 › 최근 폰 요청
+    if (typeof prompt === "string") _kpReqNote(typeof params === "object" && params ? params.tag : "", prompt); // 설정 › 연결·번역 › 📊 요청 토큰
     const hasImage = (typeof params === "object" && params && params.image);
     const transport = _kpTransport(hasImage);
     // ── 1) 폰 전용 연결 프로필: 전역(메인 채팅) 연결 안 건드리고 그 프로필로만 격리 호출 ──
@@ -2889,6 +2889,7 @@ function renderScreen() {
     case 'call-active': rCallActive(el, currentContact); break;
     case 'settings': rSettings(el); break;
     case 'debug-log': rDebugLog(el); break;
+    case 'req-log': rReqLog(el); break;
     case 'twitter': rTwitter(el); break;
     case 'insta': rInsta(el); break;
     case 'onlyfans': rOnlyFans(el); break;
@@ -4141,10 +4142,9 @@ function onContactTap(e, name) {
   var r = e.currentTarget.getBoundingClientRect();
   var f = _kpEl('phone-frame').getBoundingClientRect();
   showCtx(r.left - f.left + 50, r.top - f.top + 44, [
-    { icon: 'fa-user-pen', label: '프로필 설정', action: function() { showContactProfilePanel(name); } }
-  ].concat(_kpTtsCfg().on ? [{ icon: 'fa-volume-high', label: '목소리 설정', action: function() { showContactVoicePanel(name); } }] : []).concat([
+    { icon: 'fa-user-pen', label: '프로필 설정', action: function() { showContactProfilePanel(name); } },
     { icon: 'fa-trash', label: '삭제', danger: true, action: function() { confirmDelContact(name); } }
-  ]));
+  ]);
 }
 function confirmDelContact(name) {
   _kpConfirm({ title: escapeHtml(name) + ' 삭제', body: '이 연락처와 모든 대화 기록이 지워져요.', ok: '삭제',
@@ -7252,8 +7252,8 @@ function rSettings(el) {
         '<div class="settings-desc">AI 답장 맨 앞에 미리 써둘 글 · 거절 잦은 모델용 · 비우면 안 씀 · 모든 봇 공통</div></div>' +
         '<textarea class="modal-input" rows="3" placeholder="예: 알겠어. 지시대로 폰 답장만 쓸게." onchange="kpPrefillSave(this.value)" style="margin:0;width:100%;font-size:12px;resize:vertical;height:auto">' + escapeHtml(String(_kpShared('prefill') || '')) + '</textarea>' +
       '</div>';
-  // ── 🔌 연결·번역 탭(모든 봇 공통): 폰 전용 연결 · 경량 · 추론 → 번역 → 최근 폰 요청 ──
-  var connTab = apiSettingHtml + '<div class="kp-set-sec">🔤 번역</div>' + transTab + _kpReqLogHtml();
+  // ── 🔌 연결·번역 탭(모든 봇 공통): 폰 전용 연결 · 경량 · 추론 → 번역 → 📊 요청 토큰 ──
+  var connTab = apiSettingHtml + '<div class="kp-set-sec">🔤 번역</div>' + transTab;
 
   // 📜 채팅 인지량(켜기 · 읽을 채팅 수) — '채팅 내용 인지' 바로 아래. 경량 ON + 인지 ON일 때만 표시
   var ctxGaugeHtml = (_kpShared('lightMode') === false || phoneData.settings.chatAware === false) ? '' : (function() {
@@ -7377,7 +7377,7 @@ function rSettings(el) {
       ({ general: 1, msg: 1, image: 1, voice: 1, world: 1 }[tab] ? '<div class="kp-tab-note">🤖 이 탭 설정은 봇마다 따로 저장돼요</div>'
         : (tab === 'trans' || tab === 'prompt') ? '<div class="kp-tab-note">📱 이 탭 설정은 모든 봇 공통이에요</div>' : '') +
       (tab === 'world' ? worldTab : (tab === 'deco' ? decoTab : (tab === 'msg' ? msgTab : (tab === 'image' ? imageTab : (tab === 'prompt' ? _kpPromptTabHtml() : (tab === 'voice' ? voiceTab : (tab === 'trans' ? connTab : generalTab))))))) +
-      '<div class="settings-item" style="justify-content:center;border:none;padding:20px" onclick="nav(\'debug-log\')"><div style="text-align:center;color:var(--text-muted);font-size:11px">📱 깡폰 v3.2.1 · <u>🐞 디버그 로그</u></div></div>' +
+      '<div class="settings-item kp-set-foot">📱 깡폰 v3.3.0 · <u onclick="nav(\'req-log\')">📊 요청</u> · <u onclick="nav(\'debug-log\')">🐞 디버그</u></div>' +
     '</div>';
   try { _kpApplyMaskDOM(); } catch (e) {} // 텍스트 가리기 적용(설정 화면 자체도 — 규칙 편집칸은 data-nomask로 제외)
   if (tab === 'general' && phoneData.settings.useWorldInfo === true) _kpDrawWIPicker(); // 로어북 항목은 비동기로 채움
@@ -8953,8 +8953,8 @@ function _kpMemSettingsHtml() {
 // 나·연락처·월드인포 원문을 한 번 짧게 요약해 저장하고, 폰 프롬프트엔 원문 대신 요약을 넣는다.
 // 설정(봇별, 기본 켬): cardUse = 💾 절약 모드(일반 › 🧾 요약) 하나로 인물·세계관 요약을 같이 켜고 끔
 //   문자·전화 = 나 + 그 사람 요약 · SNS·커뮤 = 세계관 요약(고른 월드인포 전체, 연락처 아닌 인물 포함). 따로 요약하는 인물은 나·연락처뿐
-// 보기·고치기: 연락처 = 연락처 › 프로필 설정 · 나·세계관 = 설정 › 일반 › 🧾 요약. 요약 프롬프트 = 설정 › 프롬프트(globalCfg.sumTplP·sumTplW, 비우면 기본)
-// 저장: extension_settings.kkang_phone.pcards[키] = { n 이름, h 원문 해시, t 요약 글, e 직접 고침, at 만든 시각 }
+// 보기·고치기: 연락처 = 연락처 › 프로필 설정 · 나·세계관 = 설정 › 일반 › 🧾 요약. 요약 프롬프트 = 설정 › 프롬프트(globalCfg.sumTplP·sumTplS 말투·sumTplW, 비우면 기본)
+// 저장: extension_settings.kkang_phone.pcards[키] = { n 이름, h 원문 해시, t 요약 글, s 말투(연락처만, 요약과 한 요청), e 직접 고침, at 만든 시각 }
 //   키: 연락처 = 봇키|이름 · 나 = u|원문 해시 · 세계관 = w|봇키
 // 원문이 바뀌면(해시 다름) 다시 만든다. 직접 고친 요약은 원문이 바뀌어도 그대로 쓴다. 저장된 요약은 원문 길이와 상관없이 쓴다.
 // 요약이 없고 원문이 길면 프롬프트에 자리표시(⟦KPCARD:이름⟧ · ⟦KPWORLD:⟧)를 넣고, generate()가 보내기 직전에 만들어 채운다.
@@ -8991,7 +8991,7 @@ function _kpWho(name, raw) {
   if (!_kpCardOn()) return raw;
   var src = _kpCardSrc(name); if (!src) return raw;
   var key = _kpCardKey(name, src), h = _kpHash(src), c = (_kpCards() || {})[key];
-  if (_kpCardOk(c, h)) return c.t;
+  if (_kpCardOk(c, h)) return _kpCardFull(name, c);
   if (src.length < _KP_CARD_MIN || _kpCardFailed(key, h)) return raw;
   _kpPhRaw['CARD:' + name] = raw;
   return '⟦KPCARD:' + name + '⟧';
@@ -9020,7 +9020,6 @@ var _KP_SUM_TPL_P = [
   '- Who they are: age, job or role, where they belong, looks in a few words.',
   '- Relationships: who they are to {{user}} and to the other main people, one short line each.',
   '- Personality: core traits, wants and fears, how they act when happy, angry, jealous or flustered.',
-  '- Speech: tone, politeness level, how they address {{user}}, nicknames, catchphrases, dialect, emoji and texting habits.',
   '- Facts the story depends on: secrets, promises, shared history with {{user}}.',
   '',
   'Leave out:',
@@ -9028,10 +9027,21 @@ var _KP_SUM_TPL_P = [
   '- Details about other people beyond their relationship with this person.',
   '- Anything the source does not say. Do not invent.',
   '',
-  "Format: short plain lines, no headings, no markdown. End with 2 sample lines of their speech, copied from the source when it has any, in the source's own language.",
+  'Format: short plain lines, no headings, no markdown.',
   '',
   'Language: English',
   'Length: at most 200 tokens'
+].join('\n');
+// 말투 프롬프트 기본값(연락처만, 인물 요약과 한 요청으로 만들어 pcards[키].s에 따로 저장)
+var _KP_SUM_TPL_S = [
+  'Describe how this PERSON talks, so another AI can text and call as them in their exact voice.',
+  '- Tone, politeness level, how they address {{user}}, nicknames, catchphrases, dialect, sentence endings, emoji and texting habits.',
+  "- Keep catchphrases, sentence endings and quoted words exactly as the source writes them, in the source's own language.",
+  '- Leave out anything the source does not say. Do not invent.',
+  "- End with 2 sample lines of their speech, each in quotes on its own line, copied from the source when it has any, in the source's own language.",
+  '',
+  'Language: English',
+  'Length: at most 120 tokens'
 ].join('\n');
 var _KP_SUM_TPL_W = [
   'Condense the SOURCE below into a WORLD DIGEST.',
@@ -9052,11 +9062,19 @@ var _KP_SUM_TPL_W = [
   'Language: English',
   'Length: at most 500 tokens'
 ].join('\n');
-function _kpSumTpl(k) { var g = _kpGlobalCfg() || {}, v = String(g[k === 'w' ? 'sumTplW' : 'sumTplP'] || '').trim(); return v || (k === 'w' ? _KP_SUM_TPL_W : _KP_SUM_TPL_P); }
-function _kpCardPrompt(name, src) {
-  var me = name === '__user__';
-  return 'PERSON: ' + (me ? _kpUN() + ' (the user who owns the phone; the phone AI talks to them, never as them)' : name) + '\n\n' +
-    _kpSubst(_kpSumTpl('p')) + '\n\nSOURCE:\n' + src + '\n\nFollow the rules above. Write only the card.';
+// k = 'p' 인물 요약 · 's' 말투 · 'w' 세계관 요약
+function _kpSumTpl(k) {
+  var g = _kpGlobalCfg() || {}, v = String(g[k === 'w' ? 'sumTplW' : k === 's' ? 'sumTplS' : 'sumTplP'] || '').trim();
+  return v || (k === 'w' ? _KP_SUM_TPL_W : k === 's' ? _KP_SUM_TPL_S : _KP_SUM_TPL_P);
+}
+// only: '' 요약(연락처는 말투까지 한 요청) · 'p' 요약만 · 's' 말투만
+function _kpCardPrompt(name, src, only) {
+  var me = name === '__user__', both = !me && !only;
+  var head = 'PERSON: ' + (me ? _kpUN() + ' (the user who owns the phone; the phone AI talks to them, never as them)' : name) + '\n\n';
+  var tail = '\n\nSOURCE:\n' + src + '\n\nFollow the rules above. ';
+  if (only === 's') return head + _kpSubst(_kpSumTpl('s')) + tail + 'Write only the speech part.';
+  return head + _kpSubst(_kpSumTpl('p')) + (both ? '\n\nSPEECH PART (after the card):\n' + _kpSubst(_kpSumTpl('s')) : '') +
+    tail + (both ? 'Write the card, then a line with exactly [SPEECH], then the speech part. Nothing else.' : 'Write only the card.');
 }
 function _kpWorldPrompt(src) {
   return _kpSubst(_kpSumTpl('w')) + '\n\nSOURCE:\n' + src + '\n\nFollow the rules above. Write only the digest.';
@@ -9081,8 +9099,12 @@ async function _kpCardBuild(key, h, n, label, prompt, force) {
     showToast(label + ' 만드는 중… (한 번만)');
     var out = '';
     try { out = _kpCardClean(await generate({ user_input: prompt, tag: label })); } catch (e) {}
+    var sp = '', si = out.search(/\[\s*SPEECH\s*\]/i); // 인물 요약 뒤 말투
+    if (si >= 0) { sp = out.slice(si).replace(/^\[\s*SPEECH\s*\]\s*/i, '').trim(); out = out.slice(0, si).trim(); }
     if (out.length < 40) { _kpCardFail[key + h] = Date.now(); _kpLog('카드', label + ' 실패 → 원문 사용'); return ''; }
+    var old = store[key]; // 새 글에 말투가 없으면(요약만 다시) 있던 말투 그대로
     store[key] = { n: n, h: h, t: out, at: Date.now() };
+    if (sp || (old && old.s)) store[key].s = sp || old.s;
     _kpCardPrune(store); _saveExtSettings();
     _kpLog('카드', label + ' → 약 ' + _kpTokEst(out) + '토큰');
     return out;
@@ -9090,9 +9112,27 @@ async function _kpCardBuild(key, h, n, label, prompt, force) {
   _kpCardBusy[key] = job;
   try { return await job; } finally { delete _kpCardBusy[key]; }
 }
-function _kpCardMake(name, force) {
-  var src = _kpCardSrc(name); if (!src) return Promise.resolve('');
-  return _kpCardBuild(_kpCardKey(name, src), _kpHash(src), name, '📇 ' + (name === '__user__' ? '내 페르소나' : name) + ' 요약', _kpCardPrompt(name, src), force);
+// 인물 요약 만들기 → 인물 칸 글(요약 + 말투). only 'p' = 요약만(말투 그대로)
+async function _kpCardMake(name, force, only) {
+  var src = _kpCardSrc(name); if (!src) return '';
+  var key = _kpCardKey(name, src);
+  var t = await _kpCardBuild(key, _kpHash(src), name, '📇 ' + (name === '__user__' ? '내 페르소나' : name) + ' 요약', _kpCardPrompt(name, src, only), force);
+  var c = (_kpCards() || {})[key];
+  return t && c ? _kpCardFull(name, c) : t;
+}
+// 말투만 다시 만들기(요약은 그대로) — 지금 쓰는 요약이 있어야 함
+async function _kpSpeechMake(name) {
+  var src = _kpCardSrc(name), store = _kpCards(); if (!src || !store) return '';
+  var c = store[_kpCardKey(name, src)]; if (!_kpCardOk(c, _kpHash(src))) return '';
+  var out = '';
+  try { out = _kpCardClean(await generate({ user_input: _kpCardPrompt(name, src, 's'), tag: '🗣️ ' + name + ' 말투' })).replace(/^\s*\[\s*SPEECH\s*\]\s*/i, '').trim(); } catch (e) {}
+  if (out.length < 10) { _kpLog('카드', name + ' 말투 실패'); return ''; }
+  c.s = out; _saveExtSettings();
+  return out;
+}
+// 인물 칸 글 = 요약 + 말투(있으면)
+function _kpCardFull(name, c) {
+  return c.t + (c.s ? '\n[How ' + name + ' talks — match this voice; the sample lines only show the tone, never reuse them word for word]\n' + c.s : '');
 }
 function _kpWorldMake(force) {
   var src = _kpWorldSrc(); if (!src) return Promise.resolve('');
@@ -9138,14 +9178,14 @@ function _kpSumGet(w) {
   var c = (_kpCards() || {})[w === '' ? _kpWorldKey() : _kpCardKey(w, src)];
   return _kpCardOk(c, _kpHash(src)) ? c : null;
 }
-// 요약 직접 저장(비우면 지움). 고친 요약은 원문이 바뀌어도 그대로
-function _kpSumSet(w, v) {
+// 요약 직접 저장(요약을 비우면 말투까지 지움). s = 말투(안 주면 그대로). 고친 요약은 원문이 바뀌어도 그대로
+function _kpSumSet(w, v, s) {
   var store = _kpCards(); if (!store) return;
   var src = w === '' ? _kpWorldSrc() : _kpCardSrc(w), key = w === '' ? _kpWorldKey() : _kpCardKey(w, src), c = store[key];
-  v = String(v || '').trim();
+  v = String(v || '').trim(); s = s === undefined ? (c && c.s) || '' : String(s).replace(/\r/g, '').trim();
   if (!v) { if (!c) return; delete store[key]; }
-  else if (c && c.t === v) return;
-  else store[key] = { n: w, h: _kpHash(src), t: v, e: true, at: Date.now() };
+  else if (c && c.t === v && (c.s || '') === s) return;
+  else { store[key] = { n: w, h: _kpHash(src), t: v, e: true, at: Date.now() }; if (s) store[key].s = s; }
   _saveExtSettings();
 }
 function kpSumEdit(w, v) { _kpSumSet(w, v); showToast(String(v || '').trim() ? '요약 저장됨' : '요약 지움'); }
@@ -9174,19 +9214,23 @@ async function kpSumMakeAll() {
   _kpSumRedraw();
 }
 function kpCardToggle() { var on = !_kpCardOn(); _kpBotSet('cardUse', on); if (on) kpSumMakeAll(); _rSettingsKeep(); }
-// 프로필 설정 창의 📇 인물 요약 자동 만들기(창은 그대로, 글칸만 채움)
-async function kpContactSumMake(name) {
+// 프로필 설정 창의 자동 요약(창은 그대로, 글칸만 채움): 요약이 없으면 요약·말투 같이 · 있으면 part 'p' 요약만 · 's' 말투만(다른 칸은 그대로)
+var _KP_SUM_BTN_P = '<i class="fas fa-rotate"></i> 요약만 다시 만들기';
+async function kpContactSumMake(name, part) {
   if (_kpSumBusy) { showToast('요약 만드는 중이에요'); return; }
-  var b = _kpEl('kp-sum-btn'), bh = b ? b.innerHTML : '';
-  if (b) { b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 요약하는 중…'; }
+  var had = !!_kpSumGet(name), only = had ? part : '';
+  var b = _kpEl(only === 's' ? 'kp-sp-btn' : 'kp-sum-btn'), bh = b ? b.innerHTML : '';
+  if (b) { b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 만드는 중…'; }
   _kpSumBusy = true;
   var out = '';
-  try { out = await _kpSumRun(name, true); } catch (e) {} finally { _kpSumBusy = false; }
-  if (b) { b.disabled = false; b.innerHTML = bh; }
-  var ta = _kpEl('inp-contact-sum');
-  if (out && ta) ta.value = out;
+  try { await _kpWIReady(); out = only === 's' ? await _kpSpeechMake(name) : await _kpCardMake(name, true, only); } catch (e) {} finally { _kpSumBusy = false; }
+  var c = out ? _kpSumGet(name) : null, ta = _kpEl('inp-contact-sum'), st = _kpEl('inp-contact-speech'), sb = _kpEl('kp-sp-btn');
+  if (b) { b.disabled = false; b.innerHTML = c && !had ? _KP_SUM_BTN_P : bh; }
+  if (c && sb) sb.hidden = false;
+  if (c && ta && only !== 's') ta.value = c.t;
+  if (c && st && only !== 'p') st.value = c.s || '';
   _kpForcePaint();
-  showToast(out ? '요약했어요' : '요약하지 못했어요', out ? undefined : 'error');
+  showToast(!out ? '만들지 못했어요' : only === 's' ? '말투를 다시 만들었어요' : only === 'p' ? '요약을 다시 만들었어요' : '요약했어요', out ? undefined : 'error');
 }
 // 🧾 요약 목록 한 줄: 아이콘 · 이름 · 상태(약 N토큰 / 없음) · 오른쪽 만들기. 요약이 있으면 눌러서 펼쳐 고치기
 function _kpSumLine(ic, title, sub, right) {
@@ -9219,8 +9263,16 @@ function _kpSumSecHtml() {
       : '문자·전화엔 나 + 그 사람 요약만 보내요 · 따로 요약하는 인물은 연락처에 등록된 사람뿐이에요 · 요약 방식(언어·길이)은 📝 프롬프트 › 🧾 자동 요약 프롬프트에서 고쳐요') + '</div>' +
   '</div>';
 }
-// 최근 폰 요청(설정 › 연결·번역 맨 아래): 새것부터 30개, 새로고침하면 비움. 인물·채팅·월드·기억 = 프롬프트의 ## 칸 크기
+// 📊 요청 토큰(설정 › 연결·번역 › 📊 요청 토큰 화면): 요청 목록 = 새것부터 50개(메모리, 새로고침하면 비움) · 오늘 합계 = globalCfg.reqDay(실제 날짜 기준)
+// 폰 요청이 실리태번 서버로 나갈 때(fetch) 보낸 글 속 표지로 그 요청을 찾고, 응답에 usage가 있으면 실제 토큰 수(DeepSeek·OpenAI 방식 등),
+// 없으면(구글 AI 스튜디오 Gemini — 실리태번이 버림) 실제로 보낸 글로 어림. 인물·채팅·월드·기억 = 프롬프트의 ## 칸 크기(어림)
 var _kpReqLog = [];
+// 보낸 글에서 찾을 표지: JSON에서 안 바뀌는 글자(줄바꿈·따옴표·역슬래시·중괄호 없음)로 된 덩어리의 앞 60자
+function _kpReqMark(p, from) {
+  var re = /[^\n\r\t"\\{}]{40,}/g, m; re.lastIndex = from || 0;
+  while ((m = re.exec(p))) { var s = m[0].trim(); if (s.length >= 30) return s.slice(0, 60); }
+  return '';
+}
 function _kpReqNote(tag, p) {
   p = String(p || '');
   var parts = [['인물', '## WHO'], ['채팅', '## CURRENT STORY'], ['월드', '## WORLD INFO'], ['기억', '## STORY MEMORY']].map(function (m) {
@@ -9228,20 +9280,129 @@ function _kpReqNote(tag, p) {
     var ends = [p.indexOf('\n## ', i + 3), p.indexOf('\n[BEGIN RESPONSE]', i), p.length].filter(function (x) { return x > i; });
     return [m[0], _kpTokEst(p.slice(i, Math.min.apply(null, ends)))];
   }).filter(Boolean);
-  _kpReqLog.unshift({ at: Date.now(), tag: String(tag || '📱 기타'), tok: _kpTokEst(p), parts: parts });
-  if (_kpReqLog.length > 30) _kpReqLog.length = 30;
+  var r = { at: Date.now(), tag: String(tag || '📱 기타'), tok: _kpTokEst(p), parts: parts, mk: _kpReqMark(p, 0), mk2: _kpReqMark(p, Math.floor(p.length / 2)) };
+  _kpReqLog.unshift(r);
+  if (_kpReqLog.length > 50) _kpReqLog.length = 50;
+  // 3분 안에 응답 숫자를 못 받으면 어림값으로 마감(실패한 요청은 안 셈)
+  setTimeout(function () { if (r.fin) return; if (r.err) { r.fin = 'err'; _kpReqRedraw(); } else _kpReqFin(r, null); }, 180000);
+  _kpReqRedraw();
 }
-function _kpReqLogHtml() {
-  var rows = _kpReqLog.map(function (r) {
-    var d = new Date(r.at), tm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-    return '<div class="kp-req-row"><div><b>' + escapeHtml(r.tag) + '</b><span>' + tm +
-      (r.parts.length ? ' · ' + r.parts.map(function (x) { return x[0] + ' ' + x[1].toLocaleString(); }).join(' · ') : '') + '</span></div>' +
-      '<em>' + r.tok.toLocaleString() + '</em></div>';
-  }).join('');
-  return '<div class="kp-set-sec">📊 최근 폰 요청</div>' +
-    '<div class="settings-item" style="flex-direction:column;align-items:stretch;gap:6px"><div class="settings-desc" style="margin:0">' +
-      (rows ? '새것부터 최대 30개 · 오른쪽 숫자 = 보낸 글 약 토큰 · 새로고침하면 비워져요' : '아직 없어요 · 문자·전화·SNS를 쓰면 여기 쌓여요') + '</div>' +
-      (rows ? '<div class="kp-req-list">' + rows + '</div>' : '') + '</div>';
+// 오늘 합계 { d 날짜, rn 실제 숫자 받은 요청 수, i 입력, c 캐시 적중, o 출력, cost 금액($, 알려준 곳만), en 어림 요청 수, e 어림 입력 }
+function _kpReqDay() {
+  var g = _kpGlobalCfg() || {}, d = _kpDayKey(new Date()), t = g.reqDay;
+  return (t && t.d === d) ? t : { d: d, rn: 0, i: 0, c: 0, o: 0, cost: 0, en: 0, e: 0 };
+}
+// 요청 마감: u = 실제 토큰 수 { i, c, o, cost } 또는 null(어림). 어림으로 마감한 뒤 실제 숫자가 오면 바꿔 셈
+function _kpReqFin(r, u) {
+  if (r.fin === 'real' || (!u && r.fin)) return;
+  var t = _kpReqDay();
+  if (u) {
+    if (r.fin === 'est' && r.day === t.d) { t.e = Math.max(0, t.e - r.est); t.en = Math.max(0, t.en - 1); }
+    r.u = u; r.fin = 'real';
+    t.rn++; t.i += u.i; t.c += u.c; t.o += u.o; if (u.cost) t.cost = (t.cost || 0) + u.cost;
+  } else {
+    r.est = r.sent || r.tok; r.fin = 'est';
+    t.en++; t.e += r.est;
+  }
+  r.day = t.d;
+  _kpSetGlobalCfg('reqDay', t);
+  _kpReqRedraw();
+}
+// 응답 JSON의 실제 토큰 수: OpenAI 방식(DeepSeek 캐시 적중 포함) · Anthropic · Gemini usageMetadata. 없으면 null
+function _kpUsageOf(j) {
+  if (!j || typeof j !== 'object' || j.error) return null;
+  var u = j.usage, g = j.usageMetadata, n = function (v) { v = Number(v); return isFinite(v) && v > 0 ? Math.round(v) : 0; };
+  if (u && typeof u === 'object') {
+    var c = n(u.prompt_cache_hit_tokens) || n(u.prompt_tokens_details && u.prompt_tokens_details.cached_tokens) || n(u.cache_read_input_tokens);
+    var i = u.input_tokens != null ? n(u.input_tokens) + n(u.cache_read_input_tokens) + n(u.cache_creation_input_tokens) : n(u.prompt_tokens);
+    var o = n(u.completion_tokens) || n(u.output_tokens);
+    if (i || o) return { i: i, c: c, o: o, cost: Number(u.cost) > 0 ? Number(u.cost) : 0 };
+  }
+  if (g && typeof g === 'object') {
+    var gi = n(g.promptTokenCount), go = n(g.candidatesTokenCount) + n(g.thoughtsTokenCount);
+    if (gi || go) return { i: gi, c: n(g.cachedContentTokenCount), o: go, cost: 0 };
+  }
+  return null;
+}
+// 실제로 보낸 글(요청 JSON의 messages·prompt)로 어림한 토큰 수
+function _kpBodyTok(body) {
+  try {
+    var j = JSON.parse(body), t = '';
+    if (Array.isArray(j.messages)) j.messages.forEach(function (m) {
+      var c = m && m.content;
+      t += (typeof c === 'string' ? c : Array.isArray(c) ? c.map(function (x) { return (x && x.text) || ''; }).join('') : '') + '\n';
+    });
+    else if (typeof j.prompt === 'string') t = j.prompt;
+    return t ? _kpTokEst(t) : 0;
+  } catch (e) { return 0; }
+}
+// 이 요청 글이 어느 폰 요청인지: 아직 안 끝난 것 중 표지가 든 것(둘째 표지까지 맞는 것 우선, 새것부터)
+function _kpReqMatch(body) {
+  var now = Date.now(), cand = _kpReqLog.filter(function (r) { return !r.fin && now - r.at < 600000 && r.mk && body.indexOf(r.mk) >= 0; });
+  if (!cand.length) return null;
+  return cand.filter(function (r) { return r.mk2 && body.indexOf(r.mk2) >= 0; })[0] || cand[0];
+}
+// 실리태번 생성 요청(fetch)을 지켜봄 — 폰 요청일 때만 응답을 복사해 usage를 읽고, 원래 응답은 그대로 돌려줌
+var _kpFetchOn = false;
+function _kpHookFetch() {
+  if (_kpFetchOn || typeof window.fetch !== 'function') return;
+  _kpFetchOn = true;
+  var orig = window.fetch;
+  window.fetch = function (input, init) {
+    var pr = orig.apply(window, arguments);
+    try {
+      var url = typeof input === 'string' ? input : (input && input.url) || '', body = init && init.body;
+      if (typeof body === 'string' && _kpReqLog.length && /\/api\/backends\/(chat|text)-completions\/generate/.test(url)) {
+        var r = _kpReqMatch(body);
+        if (r) {
+          r.sent = _kpBodyTok(body); r.err = false;
+          pr.then(function (res) {
+            if (!res || !res.ok) { r.err = true; return; }
+            if (/event-stream/i.test((res.headers && res.headers.get('content-type')) || '')) { _kpReqFin(r, null); return; }
+            res.clone().json().then(function (j) {
+              if (j && j.error) { r.err = true; return; }
+              _kpReqFin(r, _kpUsageOf(j));
+            }, function () { _kpReqFin(r, null); });
+          }, function () { r.err = true; });
+        }
+      }
+    } catch (e) {}
+    return pr;
+  };
+}
+function _kpReqRedraw() {
+  if (currentScreen !== 'req-log') return;
+  var b = _kpQ('#kkang_phone-root #screen .s-body'), st = b ? b.scrollTop : 0;
+  rReqLog(_kpEl('screen'));
+  var b2 = _kpQ('#kkang_phone-root #screen .s-body'); if (b2) b2.scrollTop = st;
+  _kpForcePaint();
+}
+function _kpReqRowHtml(r) {
+  var d = new Date(r.at), tm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), v;
+  if (r.u) v = '<em>' + r.u.i.toLocaleString() + '</em><small>' + (r.u.c ? '캐시 ' + r.u.c.toLocaleString() + ' · ' : '') + '출력 ' + r.u.o.toLocaleString() + '</small>';
+  else if (r.fin === 'err') v = '<em class="est">실패</em><small>안 셈</small>';
+  else if (!r.fin) v = '<em class="est">≈' + (r.sent || r.tok).toLocaleString() + '</em><small>답 기다리는 중</small>';
+  else v = '<em class="est">≈' + r.est.toLocaleString() + '</em><small>' + (r.sent ? '보낸 글로 어림' : '어림') + '</small>';
+  return '<div class="kp-req-row"><div><b>' + escapeHtml(r.tag) + '</b><span>' + tm +
+    (r.parts.length ? ' · ' + r.parts.map(function (x) { return x[0] + ' ' + x[1].toLocaleString(); }).join(' · ') : '') + '</span></div>' +
+    '<div class="kp-rq-v">' + v + '</div></div>';
+}
+// 📊 요청 토큰 화면: 오늘 합계 + 요청 목록
+function rReqLog(el) {
+  var t = _kpReqDay(), n = t.rn + t.en, dd = new Date();
+  el.innerHTML =
+    '<div class="s-header"><button class="btn-icon" onclick="nav(\'settings\')"><i class="fas fa-chevron-left"></i></button><h2>📊 요청 토큰</h2></div>' +
+    '<div class="s-body kp-rq">' +
+      '<div class="kp-rq-sum"><h3>오늘(' + (dd.getMonth() + 1) + '월 ' + dd.getDate() + '일) 폰 요청 ' + n + '개</h3>' +
+        '<div class="kp-rq-sub">실제 숫자 받은 요청 ' + t.rn + '개</div>' +
+        '<div class="kp-rq-nums"><div><span>입력</span><b>' + t.i.toLocaleString() + '</b></div><div><span>캐시 적중</span><b>' + t.c.toLocaleString() + '</b></div><div><span>출력</span><b>' + t.o.toLocaleString() + '</b></div></div>' +
+        (t.en ? '<div class="kp-rq-sub">실제 숫자가 안 온 요청 ' + t.en + '개 · 입력 ≈' + t.e.toLocaleString() + '</div>' : '') +
+        (t.cost ? '<div class="kp-rq-sub">AI 회사가 알려준 금액 $' + t.cost.toFixed(4) + '</div>' : '') +
+      '</div>' +
+      '<div class="kp-rq-note">입력 = 보낸 글 · 캐시 적중 = 그중 싸게 계산된 부분 · 출력 = AI가 쓴 답<br>≈ = 실제 숫자가 안 와서 보낸 글로 어림 (구글 AI 스튜디오 Gemini는 실리태번이 숫자를 안 넘겨줘서 늘 어림)<br>목록은 새로고침하면 비워지고 오늘 합계는 남아요 · 금액은 각 서비스 사용량 화면에서</div>' +
+      (_kpReqLog.length ? '<div class="kp-rq-list">' + _kpReqLog.map(_kpReqRowHtml).join('') + '</div>'
+        : '<div class="kp-rq-empty">아직 없어요 · 문자·전화·SNS를 쓰면 여기 쌓여요</div>') +
+    '</div>';
 }
 function _isolatedCtxBlock(name) {
   if (!_isIsolated()) return '';
@@ -11551,7 +11712,7 @@ function _kpCurCcModel(cc, src) {
 // 이 함수는 그걸 전부 빼고 system+user(+거부방지 prefill)만 백엔드에 직접 전송 → 누수 원천 차단.
 // chat completion 연결에서만 동작(아니면 null → 호출부가 기존 genraw로 폴백).
 async function _kpCleanGen(systemPrompt, userPrompt, prefill, maxTokens, imageUrl, extraBody, tag) {
-  if (tag) _kpReqNote(tag, String(systemPrompt || '') + '\n\n' + String(userPrompt || '')); // tag = 최근 폰 요청에 남길 이름
+  if (tag) _kpReqNote(tag, String(systemPrompt || '') + '\n\n' + String(userPrompt || '')); // tag = 📊 요청 토큰에 남길 이름
   try {
     // 로드 시점의 ST 스냅샷은 버전에 따라 mainApi/chatCompletionSettings가 없을 수 있다
     // (실측: cleanGen이 조용히 null → genraw 폴백 → promptTokenCount 1439 → 소설).
@@ -11964,7 +12125,7 @@ async function generateGroupNpcImage(description, gid, senderName) {
 // 프로필 창의 '봇 카드 이미지를 프사로' 켜기/끄기 — 적던 이름·닉네임·외형 태그·인물 요약은 유지하고 창만 다시 그림
 function kpCardAvToggle(name) {
   var keep = {};
-  ['inp-contact-name', 'inp-contact-nick', 'inp-appearance-tags', 'inp-contact-sum'].forEach(function (id) { var e = _kpEl(id); if (e) keep[id] = e.value; });
+  ['inp-contact-name', 'inp-contact-nick', 'inp-appearance-tags', 'inp-contact-sum', 'inp-contact-speech'].forEach(function (id) { var e = _kpEl(id); if (e) keep[id] = e.value; });
   _kpBotSet('charCardAvatar', !_kpAutoCharOn('charCardAvatar'));
   showContactProfilePanel(name);
   Object.keys(keep).forEach(function (id) { var e = _kpEl(id); if (e) e.value = keep[id]; });
@@ -11998,28 +12159,32 @@ function showContactProfilePanel(name) {
     '<div class="toggle' + (cardOn ? ' on' : '') + '" onclick="kpCardAvToggle(\'' + safeName + '\')"></div></div>';
   // 외형 태그 칸은 imageGen 설정과 무관하게 항상 표시.
   var tagsSection =
-    '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px">' +
+    '<div>' +
       '<div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:4px">🎨 외형 태그</div>' +
       '<div style="font-size:11px;color:var(--text-sec);margin-bottom:6px">AI 이미지 생성 시 사용될 외형 묘사</div>' +
       '<textarea class="modal-textarea" id="inp-appearance-tags" style="margin:0;min-height:50px;font-size:12px" placeholder="예: black hair, blue eyes, school uniform">' + escapeHtml(current) + '</textarea>' +
       '<button class="modal-btn secondary" id="extract-ap-btn" style="width:100%;margin-top:6px;font-size:12px" onclick="extractAppearanceFromCard(\'' + safeName + '\',\'inp-appearance-tags\')"><i class="fas fa-wand-magic-sparkles"></i> 캐릭터 카드에서 불러오기</button>' +
     '</div>';
-  // 📇 인물 요약 칸(설정 › 일반 › 인물 요약 켰을 때) — 문자·전화엔 원문 대신 이 요약
+  // 📇 인물 요약 + 🗣️ 말투(💾 절약 모드 켰을 때) — 처음엔 한 요청으로 두 칸 같이, 그다음엔 칸마다 따로 다시 만들기 · 문자·전화엔 원문 대신 이 둘
   var sumSection = '';
   if (_kpCardOn()) {
     var sSrc = _kpCardSrc(name), sCur = _kpSumGet(name), sHas = !!sSrc && _kpSrcHas(sSrc, name);
-    var sDesc = sCur ? '요약 약 ' + _kpTokEst(sCur.t).toLocaleString() + '토큰 · 문자·전화엔 이 요약만 보내요'
+    var sDesc = sCur ? '요약 약 ' + _kpTokEst(sCur.t).toLocaleString() + '토큰 · 문자·전화엔 원문 대신 이 요약·말투를 보내요'
       : !sHas ? '봇 설명·월드인포에 이 사람 이야기가 거의 없어요 · 직접 써도 돼요'
       : sSrc.length < _KP_CARD_MIN ? '원문이 짧아서(약 ' + _kpTokEst(sSrc).toLocaleString() + '토큰) 그대로 보내요'
       : '아직 없어요 · 원문 약 ' + _kpTokEst(sSrc).toLocaleString() + '토큰 (첫 문자·전화 때 자동으로 만들어요)';
     sumSection =
-      '<div style="margin-top:10px;border-top:1px solid var(--border);padding-top:10px">' +
+      '<div>' +
         '<div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:4px">📇 인물 요약</div>' +
         '<div style="font-size:11px;color:var(--text-sec);margin-bottom:6px">' + sDesc + '</div>' +
         '<textarea class="modal-textarea" id="inp-contact-sum" style="margin:0;min-height:90px;font-size:12px" placeholder="자동 요약을 누르거나 직접 써요">' + escapeHtml(sCur ? sCur.t : '') + '</textarea>' +
-        '<button class="modal-btn secondary" id="kp-sum-btn" style="width:100%;margin-top:6px;font-size:12px" onclick="kpContactSumMake(\'' + safeName + '\')"><i class="fas fa-wand-magic-sparkles"></i> 월드인포·봇 설명에서 자동 요약</button>' +
+        '<button class="modal-btn secondary" id="kp-sum-btn" style="width:100%;margin-top:6px;font-size:12px" onclick="kpContactSumMake(\'' + safeName + '\',\'p\')">' + (sCur ? _KP_SUM_BTN_P : '<i class="fas fa-wand-magic-sparkles"></i> 자동 요약 (요약·말투 같이)') + '</button>' +
+        '<div style="font-size:12px;font-weight:600;color:var(--text);margin:12px 0 4px">🗣️ 말투</div>' +
+        '<div style="font-size:11px;color:var(--text-sec);margin-bottom:6px">처음 자동 요약 때 같이 채워져요 · 별로면 직접 고치거나 말투만 다시 만들어요 · 비우면 안 보내요</div>' +
+        '<textarea class="modal-textarea" id="inp-contact-speech" style="margin:0;min-height:70px;font-size:12px" placeholder="자동 요약을 누르거나 직접 써요">' + escapeHtml((sCur && sCur.s) || '') + '</textarea>' +
+        '<button class="modal-btn secondary" id="kp-sp-btn" style="width:100%;margin-top:6px;font-size:12px"' + (sCur ? '' : ' hidden') + ' onclick="kpContactSumMake(\'' + safeName + '\',\'s\')"><i class="fas fa-rotate"></i> 말투만 다시 만들기</button>' +
       '</div>';
-  }
+  } else sumSection = '<div style="font-size:11px;color:var(--text-sec)">📇 인물 요약·🗣️ 말투는 설정 › 일반 › 💾 절약 모드를 켜면 여기서 보고 고쳐요</div>';
   // 이름 변경 칸(연락처 수정) — 저장 시 renameContact가 대화·통화·아바타·외형 등 모든 키를 이행
   var nameSection =
     '<div style="margin-bottom:14px">' +
@@ -12029,41 +12194,39 @@ function showContactProfilePanel(name) {
       '<div style="font-size:11px;color:var(--text-sec);margin-bottom:6px">실명 대신 쓰는 이름이에요 · 📺 라이브 채팅(익명) · 💌 팬톡 활동명. 비우면 자동 생성돼요.</div>' +
       '<input class="modal-input" id="inp-contact-nick" style="margin:0" value="' + escapeHtml(_kpContactNickRaw(name)) + '" placeholder="비우면 랜덤 (예: moon_2738)">' +
     '</div>';
+  // 🔊 목소리(통화 음성 켰을 때만 탭이 나옴)
+  var tts = _kpTtsCfg().on, voiceSection = !tts ? '' :
+'<div style="font-size:11px;color:var(--text-sec);margin-bottom:4px">통화·음성 메시지에서 이 사람이 말할 목소리예요.</div>' +
+    (!(phoneData.voices && phoneData.voices[name]) && _kpMcVoiceFor(name) ? '<div class="kp-mc-hint">🔗 MultiCast TTS \'' + escapeHtml(_kpMcVoiceFor(name).mc) + '\' 목소리 연동 중 · 저장하면 깡폰 설정이 우선</div>' : '') +
+    _kpVoiceSectionHtml(name, false, true);
+  var tabs = [['base', '기본'], ['sum', '요약·말투'], ['look', '외형']].concat(tts ? [['voice', '목소리']] : []);
+  function pane(k, html) { return '<div class="kp-cp-pane" data-t="' + k + '"' + (k === 'base' ? '' : ' hidden') + '>' + html + '</div>'; }
   showModal(
     '<div class="modal-dialog" style="max-width:300px">' +
       '<div class="modal-title kp-modal-title-x">⚙️ ' + escapeHtml(name) + ' 프로필 수정' +
         '<button class="kp-modal-x" onclick="_kpTtsStop();hideModal()" title="닫기"><i class="fas fa-xmark"></i></button></div>' +
-      avatarSection +
-      nameSection +
-      tagsSection +
-      sumSection +
+      '<div class="kp-cp-tabs">' + tabs.map(function (t) {
+        return '<button data-t="' + t[0] + '"' + (t[0] === 'base' ? ' class="on"' : '') + ' onclick="kpCpTab(\'' + t[0] + '\')">' + t[1] + '</button>';
+      }).join('') + '</div>' +
+      pane('base', avatarSection + nameSection) +
+      pane('sum', sumSection) +
+      pane('look', tagsSection) +
+      (tts ? pane('voice', voiceSection) : '') +
       '<div class="modal-btns" style="margin-top:12px">' +
-        '<button class="modal-btn secondary" onclick="hideModal()">닫기</button>' +
+        '<button class="modal-btn secondary" onclick="_kpTtsStop();hideModal()">닫기</button>' +
         '<button class="modal-btn primary" onclick="saveContactProfile(\'' + safeName + '\')">저장</button>' +
       '</div>' +
     '</div>'
   );
+  if (tts) _kpVoiceFillSelect(name);
 }
-// 연락처 목소리 설정(연락처 메뉴 → 목소리 설정) — 통화 음성이 켜져 있을 때만 메뉴에 나옴
-function showContactVoicePanel(name) {
-  var safeName = safeJs(name);
-  showModal(
-    '<div class="modal-dialog" style="max-width:300px">' +
-      '<div class="modal-title kp-modal-title-x">🔊 ' + escapeHtml(name) + ' 목소리' +
-        '<button class="kp-modal-x" onclick="_kpTtsStop();hideModal()" title="닫기"><i class="fas fa-xmark"></i></button></div>' +
-      '<div style="font-size:11px;color:var(--text-sec);margin-bottom:4px">통화·음성 메시지에서 이 사람이 말할 목소리예요.</div>' +
-      (!(phoneData.voices && phoneData.voices[name]) && _kpMcVoiceFor(name) ? '<div class="kp-mc-hint">🔗 MultiCast TTS \'' + escapeHtml(_kpMcVoiceFor(name).mc) + '\' 목소리 연동 중 · 저장하면 깡폰 설정이 우선</div>' : '') +
-      _kpVoiceSectionHtml(name, false, true) +
-      '<div class="modal-btns" style="margin-top:12px">' +
-        '<button class="modal-btn secondary" onclick="_kpTtsStop();hideModal()">닫기</button>' +
-        '<button class="modal-btn primary" onclick="kpSaveContactVoice(\'' + safeName + '\')">저장</button>' +
-      '</div>' +
-    '</div>'
-  );
-  _kpVoiceFillSelect(name);
+// 연락처 프로필 설정 탭 넘기기 — 칸은 다 그려 두고 보이기만 바꿈(저장하면 모든 탭 값이 같이 저장)
+function kpCpTab(t) {
+  _kpQa('#kkang_phone-root .kp-cp-tabs button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-t') === t); });
+  _kpQa('#kkang_phone-root .kp-cp-pane').forEach(function (p) { p.hidden = p.getAttribute('data-t') !== t; });
+  _kpForcePaint();
 }
-function kpSaveContactVoice(name) { _kpVoiceSaveFromModal(name); _kpTtsStop(); hideModal(); showToast('목소리 저장 완료'); }
-// 연락처 수정 모달 저장: 이름(변경 시 renameContact) + 외형 태그 + 인물 요약을 함께 저장
+// 연락처 수정 모달 저장: 이름(변경 시 renameContact) + 외형 태그 + 인물 요약 + 말투 + 목소리를 함께 저장
 function saveContactProfile(oldName) {
   var nameInp = _kpEl('inp-contact-name');
   var tagsInp = _kpEl('inp-appearance-tags');
@@ -12075,7 +12238,8 @@ function saveContactProfile(oldName) {
   }
   if (tagsInp) setAppearanceTags(effective, tagsInp.value.trim());
   var sumInp = _kpEl('inp-contact-sum');
-  if (sumInp) _kpSumSet(effective, sumInp.value);
+  var spInp = _kpEl('inp-contact-speech');
+  if (sumInp) _kpSumSet(effective, sumInp.value, spInp ? spInp.value : undefined);
   var nickInp = _kpEl('inp-contact-nick');
   if (nickInp) { setContactNick(effective, nickInp.value); saveData(); }
   _kpVoiceSaveFromModal(effective);
@@ -14171,11 +14335,13 @@ function _kpPromptTabHtml() {
     '</details>' +
     // 🧾 자동 요약 프롬프트(인물·세계관 요약, 모든 봇 공통)
     '<details class="kp-voice-fold" style="padding:10px 14px">' +
-      '<summary>🧾 자동 요약 프롬프트 <span>(인물·세계관 요약)</span></summary>' +
+      '<summary>🧾 자동 요약 프롬프트 <span>(인물 요약·말투·세계관 요약)</span></summary>' +
       '<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' +
         '<div class="settings-desc">맨 아래 Language(언어)·Length(길이) 줄을 바꾸면 돼요 · 고친 뒤 새로 만드는 요약부터 적용돼요 (이미 만든 건 다시 만들기)</div>' +
         '<div class="settings-label">📇 인물 요약 (연락처·내 페르소나)</div>' +
         '<textarea class="modal-textarea" id="inp-sum-p" style="margin:0;min-height:200px;font-size:11.5px;line-height:1.5;resize:vertical">' + escapeHtml(_kpSumTpl('p')) + '</textarea>' +
+        '<div class="settings-label" style="margin-top:6px">🗣️ 말투 (연락처 · 인물 요약과 한 번에 만들어 따로 채워요)</div>' +
+        '<textarea class="modal-textarea" id="inp-sum-s" style="margin:0;min-height:150px;font-size:11.5px;line-height:1.5;resize:vertical">' + escapeHtml(_kpSumTpl('s')) + '</textarea>' +
         '<div class="settings-label" style="margin-top:6px">🌍 세계관 요약</div>' +
         '<textarea class="modal-textarea" id="inp-sum-w" style="margin:0;min-height:170px;font-size:11.5px;line-height:1.5;resize:vertical">' + escapeHtml(_kpSumTpl('w')) + '</textarea>' +
         '<div style="display:flex;gap:8px;justify-content:flex-end">' +
@@ -14187,7 +14353,7 @@ function _kpPromptTabHtml() {
 }
 // 자동 요약 프롬프트 저장(기본값과 같으면 비움 = 기본값 따라감)
 function saveSumPrompt() {
-  [['inp-sum-p', 'sumTplP', _KP_SUM_TPL_P], ['inp-sum-w', 'sumTplW', _KP_SUM_TPL_W]].forEach(function (x) {
+  [['inp-sum-p', 'sumTplP', _KP_SUM_TPL_P], ['inp-sum-s', 'sumTplS', _KP_SUM_TPL_S], ['inp-sum-w', 'sumTplW', _KP_SUM_TPL_W]].forEach(function (x) {
     var ta = _kpEl(x[0]); if (!ta) return;
     var v = String(ta.value || '').trim();
     _kpSetGlobalCfg(x[1], v && v !== x[2] ? v : '');
@@ -14203,7 +14369,7 @@ function saveCycHypPrompt(k) {
   showToast((hy ? '최면' : '주기 일기') + ' 프롬프트 저장됨');
 }
 function resetCycHypPrompt(k) { var hy = k === 'hyp'; _kpSetGlobalCfg(hy ? 'hypTpl' : 'cycDiaryTpl', ''); if (hy) _kpSyncHypnoPrompt(); _rSettingsKeep(); showToast('기본값으로 복원됨'); }
-function resetSumPrompt() { _kpSetGlobalCfg('sumTplP', ''); _kpSetGlobalCfg('sumTplW', ''); _rSettingsKeep(); showToast('기본값으로 복원됨'); }
+function resetSumPrompt() { _kpSetGlobalCfg('sumTplP', ''); _kpSetGlobalCfg('sumTplS', ''); _kpSetGlobalCfg('sumTplW', ''); _rSettingsKeep(); showToast('기본값으로 복원됨'); }
 // 고칠 수 있는 통프롬프트(globalCfg[k], 비우면 기본값)
 function _kpTplGet(k, def) { var g = _kpGlobalCfg() || {}, v = String(g[k] || '').trim(); return v || def; }
 function _kpAppGuideRaw(key) { var g = _kpGlobalCfg(); var m = g && g.appGuide; return (m && typeof m === 'object' && m[key]) ? String(m[key]) : ''; }
@@ -18327,6 +18493,7 @@ function _kkangPhoneInit() {
   if (typeof kpCtDelAllAsk !== 'undefined') window.kpCtDelAllAsk = kpCtDelAllAsk;
   if (typeof kpCtDelAll !== 'undefined') window.kpCtDelAll = kpCtDelAll;
   if (typeof kpCardAvToggle !== 'undefined') window.kpCardAvToggle = kpCardAvToggle;
+  if (typeof kpCpTab !== 'undefined') window.kpCpTab = kpCpTab;
   if (typeof kpCapPickEnd !== 'undefined') window.kpCapPickEnd = kpCapPickEnd;
   if (typeof kpCapPickNext !== 'undefined') window.kpCapPickNext = kpCapPickNext;
   if (typeof kpShareStart !== 'undefined') window.kpShareStart = kpShareStart;
@@ -18389,8 +18556,6 @@ function _kkangPhoneInit() {
   if (typeof kpMsgListMenu !== 'undefined') window.kpMsgListMenu = kpMsgListMenu;
   if (typeof kpCallLogMenu !== 'undefined') window.kpCallLogMenu = kpCallLogMenu;
   if (typeof kpStoreApp !== 'undefined') window.kpStoreApp = kpStoreApp;
-  if (typeof showContactVoicePanel !== 'undefined') window.showContactVoicePanel = showContactVoicePanel;
-  if (typeof kpSaveContactVoice !== 'undefined') window.kpSaveContactVoice = kpSaveContactVoice;
   if (typeof ofPickMine !== 'undefined') window.ofPickMine = ofPickMine;
   if (typeof ofPickPos !== 'undefined') window.ofPickPos = ofPickPos;
   if (typeof setTwInterests !== 'undefined') window.setTwInterests = setTwInterests;
@@ -18649,6 +18814,7 @@ function _kkangPhoneInit() {
           } catch (e) {}
         });
       }
+      _kpHookFetch(); // 📊 요청 토큰: 폰 요청의 실제 토큰 수 읽기
       // 실리태번 키 창에서 일레븐랩스 키를 저장·삭제하면 목소리 목록·설정 화면 갱신
       ['SECRET_WRITTEN', 'SECRET_DELETED'].forEach(function (ev) {
         if (!ST.event_types[ev]) return;
